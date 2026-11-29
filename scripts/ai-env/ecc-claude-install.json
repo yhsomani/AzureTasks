@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "target": "claude-project",
+  "modules": [
+    "rules-core",
+    "agents-core",
+    "commands-core",
+    "hooks-runtime"
+  ],
+  "options": {
+    "enableHooks": true
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "ecc-memory": {
+      "command": "./scripts/ai-env/ecc-memory-mcp",
+      "args": [],
+      "env": {
+        "ECC_MEMORY_HARNESS": "claude"
+      }
+    }
+  }
+}

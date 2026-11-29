@@ -1,0 +1,42 @@
+{
+  "chat.promptFiles": true,
+  "chat.promptFilesLocations": {
+    ".github/prompts": true
+  },
+  "chat.instructionsFilesLocations": {
+    ".github/instructions": true
+  },
+  "chat.agentSkillsLocations": {
+    ".github/skills": true,
+    ".egm/skills": true,
+    ".gravitas-core/skills": true,
+    ".claude/skills": false,
+    ".claude/.agents/skills": false,
+    ".agents/skills": false
+  },
+  "chat.agentFilesLocations": {
+    ".github/agents": true,
+    ".egm/com.github.copilot/agents": true,
+    ".gravitas-core/copilot-agents": true,
+    ".claude/agents": false,
+    ".agents/agents": false
+  },
+  "github.copilot.chat.codeGeneration.instructions": [
+    {
+      "file": ".github/copilot-instructions.md"
+    }
+  ],
+  "github.copilot.chat.testGeneration.instructions": [
+    {
+      "file": ".github/copilot-instructions.md"
+    },
+    {
+      "text": "Follow TDD (RED -> GREEN -> REFACTOR) with Arrange-Act-Assert structure and >=80% behavioral coverage. For AzureTasks mutation workflows, cover before-dispatch block, accepted-verified, accepted-unverified, uncertain/reconciliation, and duplicate-submission states."
+    }
+  ],
+  "github.copilot.chat.commitMessageGeneration.instructions": [
+    {
+      "text": "Use Conventional Commits: <type>(<optional-scope>): <description> under 72 characters (feat, fix, refactor, docs, test, chore, perf, ci). Explain WHY the change was made."
+    }
+  ]
+}

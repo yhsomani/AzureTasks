@@ -108,3 +108,17 @@ Run commands from `new-app/`. The command inventory and side-effect notes are in
 | Script-only changes | Matching `node --test` script suite or `npm run test:azure-export` |
 
 The current assistant shell lacks `npm`; no build/test result is asserted by this guide. A local test result proves only the exact code revision and test scope that ran.
+
+## 7. AI-Agent Development Environment (ECC + EGM + Gravitas)
+
+Repository-level AI-agent operating instructions for the unified 3-repository ecosystem (`265` skills, `85` Copilot / `86` Claude agents, `20` Copilot prompts, `112` Claude commands) live in [`../AGENTS.md`](../AGENTS.md), [`./ai-agent-environment/README.md`](./ai-agent-environment/README.md), [`./ai-agent-environment/GRAVITAS_INTEGRATION_GUIDE.md`](./ai-agent-environment/GRAVITAS_INTEGRATION_GUIDE.md), and [`./ai-agent-environment/UNIFIED_WORKFLOWS_AND_TROUBLESHOOTING.md`](./ai-agent-environment/UNIFIED_WORKFLOWS_AND_TROUBLESHOOTING.md). These developer-environment guides are non-normative and never override [`SSOT.md`](./SSOT.md) or bypass the [`README.md`](./README.md) phase gate.
+
+| Repository seam | Primary EGM, Gravitas & ECC workflows / skills | Specialist agents & verification |
+|---|---|---|
+| `docs/` (`SSOT.md`, `CURRENT_STATE_AUDIT.md`, `VALIDATION_AND_READINESS.md`) | EGM `/egm-brainstorm`, `/egm-draft`, `/egm-review`, `/egm-resolve`, `/egm-drift-report`; Gravitas `/gravitas-contract` (`gravitas decide`); ECC `living-docs-governance`, `docs-governance` | Isolated Goldfish reviewers (`egm-zoom-out`, `egm-design`, `egm-implementation-readiness`, `egm-codebase-details`), `doc-updater` |
+| `new-app/src/domain/` | Gravitas `allowed_write_scope` + Read-Before-Write; ECC `hexagonal-architecture`, `typescript-patterns`, `/tdd` (`tdd-workflow`) | `architect`, `type-design-analyzer`, `tdd-guide`; pure unit tests in `new-app/tests/unit/` |
+| `new-app/src/application/use-cases/` | Gravitas `gravitas context`, `gravitas repro`, `gravitas resolve-failure`; ECC `hexagonal-architecture`, `backend-patterns`, `error-handling`, `/tdd`, `/egm-lite` | `tdd-guide`, `gravitas-investigator`, `silent-failure-hunter`; mutation-state unit & integration tests |
+| `new-app/src/infrastructure/` | Gravitas `/gravitas-highstakes`; ECC `postgres-patterns`, `database-migrations`, `security-review`, `/tdd` | `database-reviewer`, `security-reviewer`, `gravitas-impact-auditor`; mocked/local adapter tests (no live Azure writes) |
+| `new-app/src/presentation/api/`, `src/container.ts`, `src/index.ts` | Gravitas `/gravitas-highstakes`, `gravitas context --depth subsystem`; ECC `api-design`, `web-perimeter-owasp-2025-audit`, `/code-review`, `/orch-review` | `typescript-reviewer`, `security-reviewer`, `gravitas-impact-auditor`; `api-routes.test.ts` & `serve`/CLI/scheduler wiring checks |
+| `new-app/src/presentation/web/src/` | ECC `react-patterns`, `react-performance`, `frontend-a11y`, `design-system`, `react-testing` | `react-reviewer`, `a11y-architect`, `react-build-resolver`; `react-workspaces.test.tsx` & Playwright |
+| `new-app/tests/` & release readiness | Gravitas `gravitas edge-cases`, `gravitas validator`, `/gravitas-verify` (`gravitas verify`); ECC `/test-coverage`, `e2e-testing`, `/quality-gate` (`verification-loop`, `delivery-gate`, `production-audit`), `santa-method` | `gravitas-test-adversary`, `gravitas-verifier`, `tdd-guide`, `e2e-runner`, `pr-test-analyzer`, EGM Phase 4 isolated Goldfish diff review |

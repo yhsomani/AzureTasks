@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
+if [ -d "$HOME/.nvm/versions/node" ]; then
+  latest_nvm_node="$(ls "$HOME/.nvm/versions/node" 2>/dev/null | tail -n 1 || true)"
+  if [ -n "$latest_nvm_node" ]; then
+    export PATH="$HOME/.nvm/versions/node/$latest_nvm_node/bin:$PATH"
+  fi
+fi
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+GRAVITAS_BIN="$REPO_ROOT/.tools/gravitas-venv/bin/gravitas"
+export GRAVITAS_PROJECT_DIR="${GRAVITAS_PROJECT_DIR:-$REPO_ROOT}"
+export GRAVITAS_ANCHOR_DIR="${GRAVITAS_ANCHOR_DIR:-$REPO_ROOT/.tools/gravitas-anchors}"
+mkdir -p "$GRAVITAS_ANCHOR_DIR"
+chmod 700 "$GRAVITAS_ANCHOR_DIR" 2>/dev/null || true
+
+if [ ! -x "$GRAVITAS_BIN" ]; then
+  "$REPO_ROOT/scripts/ai-env/bootstrap.sh" 1>&2
+fi
+
+exec "$GRAVITAS_BIN" "$@"

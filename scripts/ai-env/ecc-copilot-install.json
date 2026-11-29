@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "target": "copilot",
+  "modules": [
+    "rules-core",
+    "agents-core",
+    "commands-core",
+    "platform-configs",
+    "workflow-quality",
+    "framework-language",
+    "database",
+    "security",
+    "devops-infra",
+    "agentic-patterns",
+    "operator-workflows",
+    "optimization-workflows",
+    "skill-unified-memory",
+    "skill-docs-governance",
+    "skill-context-and-decisions",
+    "skill-change-impact",
+    "skill-module-governance",
+    "skill-module-regression",
+    "skill-test-collaboration",
+    "skill-dmux-workflows",
+    "skill-config-health"
+  ]
+}

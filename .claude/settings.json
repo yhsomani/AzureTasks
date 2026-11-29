@@ -1,0 +1,19 @@
+{
+  "includeCoAuthoredBy": false,
+  "env": {
+    "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
+    "ECC_HOOK_PROFILE": "standard"
+  },
+  "permissions": {
+    "deny": [
+      "Read(new-app/.env)",
+      "Read(new-app/.env.*)",
+      "Edit(new-app/.env)",
+      "Write(new-app/.env)",
+      "Read(new-app/*.db)",
+      "Read(new-app/*.db-*)",
+      "Read(new-app/data/*.db)",
+      "Read(new-app/data/*.db-*)"
+    ]
+  }
+}

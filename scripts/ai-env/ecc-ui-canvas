@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin:$PATH"
+if [ -d "$HOME/.nvm/versions/node" ]; then
+  latest_nvm_node="$(ls "$HOME/.nvm/versions/node" 2>/dev/null | tail -n 1 || true)"
+  if [ -n "$latest_nvm_node" ]; then
+    export PATH="$HOME/.nvm/versions/node/$latest_nvm_node/bin:$PATH"
+  fi
+fi
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+ECC_DIR="$REPO_ROOT/.tools/ecc"
+
+if [ ! -f "$ECC_DIR/scripts/ui-canvas.js" ]; then
+  "$REPO_ROOT/scripts/ai-env/bootstrap.sh" >/dev/null
+fi
+
+exec node "$ECC_DIR/scripts/ui-canvas.js" "$@"

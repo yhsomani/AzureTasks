@@ -1,0 +1,15 @@
+# OS and Editor Artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Local AI-Agent Tooling Runtimes, Session Ledgers & Memory Vault (hydrated via scripts/ai-env/bootstrap.sh)
+.tools/
+.ecc-memory/
+.ecc/
+.gravitas/
+
+# Default Scratch EGM Review/Draft Artifacts (promote approved specs to docs/ explicitly)
+docs/egm-artifacts/

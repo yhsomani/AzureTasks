@@ -21,6 +21,7 @@ These guides describe the current repository layout and commands. They do not de
 |---|---|
 | [DEVELOPER_GUIDE.md](./DEVELOPER_GUIDE.md) | Source map, backend/UI flow, feature integration locations, and focused validation guidance. |
 | [SCRIPT_REFERENCE.md](./SCRIPT_REFERENCE.md) | App commands, standalone scripts, workflow/deployment locations, working-directory requirements, and side-effect boundaries. |
+| [ai-agent-environment/README.md](./ai-agent-environment/README.md), [ai-agent-environment/GRAVITAS_INTEGRATION_GUIDE.md](./ai-agent-environment/GRAVITAS_INTEGRATION_GUIDE.md) & [../AGENTS.md](../AGENTS.md) | Developer-environment 3-repository AI-agent ecosystem (`ECC + EGM + Gravitas`: `265` skills, `85` Copilot / `86` Claude agents, `20` Copilot prompts, `112` Claude commands); these do not override `SSOT.md` or bypass the implementation phase gate. |
 
 ## Archive
 

@@ -1,0 +1,36 @@
+{
+  "$schema": "./schemas/contract.json",
+  "mode": "implement",
+  "objective": "Describe the approved AzureTasks work item linked to REQ/J/S/E/W/DEC in docs/SSOT.md",
+  "risk_level": "medium",
+  "budget_profile": "balanced",
+  "allowed_write_scope": [
+    "new-app/src/domain/**",
+    "new-app/src/application/**",
+    "new-app/tests/unit/**"
+  ],
+  "acceptance_criteria": [
+    {
+      "id": "AC-001",
+      "description": "Implementation satisfies target REQ/W contract in docs/SSOT.md without breaking hexagonal boundaries"
+    },
+    {
+      "id": "AC-002",
+      "description": "Unit and integration tests cover before-dispatch block, accepted-verified, accepted-unverified, uncertain/reconciliation, and duplicate-submission states where applicable"
+    }
+  ],
+  "validators": [
+    {
+      "id": "VAL-001",
+      "command": ["npm", "--prefix", "new-app", "run", "typecheck"]
+    },
+    {
+      "id": "VAL-002",
+      "command": ["npm", "--prefix", "new-app", "run", "lint"]
+    },
+    {
+      "id": "VAL-003",
+      "command": ["npm", "--prefix", "new-app", "test"]
+    }
+  ]
+}

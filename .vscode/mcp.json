@@ -1,0 +1,12 @@
+{
+  "servers": {
+    "ecc-memory": {
+      "type": "stdio",
+      "command": "${workspaceFolder}/scripts/ai-env/ecc-memory-mcp",
+      "args": [],
+      "env": {
+        "ECC_MEMORY_HARNESS": "copilot"
+      }
+    }
+  }
+}
