@@ -12,6 +12,6 @@ Use these authoritative documents instead:
 - [Current-State Audit](../CURRENT_STATE_AUDIT.md) for checked-out repository evidence;
 - [Validation and Readiness](../VALIDATION_AND_READINESS.md) for unresolved decisions, validation and sign-off.
 
-For current target startup, local database bootstrap, DB-backed Azure/GitHub token setup and recovery, use [SSOT §27](../SSOT.md#27-runtime-startup-and-local-operations-contract). For the selected one-Local-Operator, loopback-only design, use [SSOT §13](../SSOT.md#13-security-privacy-and-governance).
+For the proposed startup, storage, OS credential-vault, and recovery contracts, use [SSOT §27](../SSOT.md#27-runtime-startup-and-local-operations-contract); these depend on open decisions DEC-002, DEC-003, and DEC-011. The local-only controls in [SSOT §13](../SSOT.md#13-security-privacy-and-governance) apply only if DEC-011 is approved.
 
 Links inside archived files are retained for historical context and may point to the original pre-consolidation locations. Missing or changed source paths in an archive must not be resolved by recreating obsolete runtime files.

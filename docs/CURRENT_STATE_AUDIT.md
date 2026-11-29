@@ -1,13 +1,16 @@
 # Current-State Product Audit
 
-**Evidence date:** 2026-11-27  
-**Source baseline:** `80ea80c6e804b21d06274d5bd94746248e66f4c9`  
-**Scope:** Read-only repository inspection.  
-**Status:** Evidence baseline, not an implementation or production certification.
+| Field | Value |
+|---|---|
+| Evidence date | 2026-11-29 |
+| Source baseline | `80ea80c6e804b21d06274d5bd94746248e66f4c9` |
+| Repository HEAD checked | `e3c276ccdd1b2969010dd22517a460cd3a49d2f7` |
+| Scope | Read-only repository, script, workflow, and UI-to-API inspection |
+| Status | Evidence baseline, not an implementation or production certification |
 
 ## 1. Audit method and limits
 
-The assessment inspected the source at the baseline SHA above, application composition, frontend workspaces and routes, HTTP routes, persistence schemas, security middleware, tests/CI configuration, package scripts, and existing documentation. At inspection time, uncommitted repository changes were the user's documentation consolidation; no source/runtime files were changed by this assessment. Tests/builds were not run. Private credential values, employee records, database contents, live Azure DevOps/GitHub, persisted automation, deployments, and live tenants were not inspected or exercised.
+The assessment inspected the source at the baseline SHA above, application composition, frontend workspaces and routes, HTTP routes, persistence schemas, security middleware, tests/CI configuration, package scripts, standalone scripts, workflow/deployment assets, and maintained documentation. The application source/configuration in the current worktree has no changes from the checked-out HEAD; existing and current worktree edits are documentation-only. The assistant shell does not have `npm`, so builds/tests were not run. Private credential values, employee records, database contents, live Azure DevOps/GitHub, persisted automation, deployments, and live tenants were not inspected or exercised.
 
 This audit distinguishes three evidence classes:
 
@@ -35,15 +38,19 @@ The checked-out frontend is a React 19 and TypeScript SPA. It uses hash navigati
 ### 2.2 Backend and application shape
 
 - **Runtime:** Node.js, TypeScript ESM, Express 5.
+- **Package/build location:** The repository root has no `package.json`; the only app package and lockfile are under `new-app/`. `npm start` executes ignored build output at `dist/index.js`, so a fresh checkout needs `cd new-app && npm run build && npm start`. The `dev` script watches the TypeScript server entry and is not a Vite dev-server command.
 - **Architecture:** ports/adapters-oriented domain, application use cases, infrastructure adapters, and presentation routes are present, but the serve composition uses a mixture of file/relational and optional dual repositories, and some dependencies are not wired into the live API.
 - **Integrations:** Azure DevOps work-item reads/writes, GitHub read-only evidence, and an optional read-only Azure telemetry database/export path are represented.
 - **Persistence:** Drizzle schemas exist for SQLite and PostgreSQL variants. Schema entities include settings, organizations/departments, projects, canonical identities/aliases, teams/members, calendars/exceptions, work items/revisions, plan tokens, journal entries, closure rules/audits, locks, and sync metadata. Their reachability and operational authority vary.
 - **Database startup:** `createDatabase()` defaults to `data/workops.db` relative to the app working directory, creates the parent directory if absent, opens SQLite, and initializes/evolves the schema. The inspected path does not document strict owner-only permissions or the target's fail-closed behavior for corrupt/future-schema databases.
-- **Provider credentials:** Azure PAT is read from the process environment; GitHub credentials may come from local config or environment. Values were not inspected. The target replaces these sources with the local `integration_credentials` table.
-- **Local database hygiene:** `new-app/.gitignore` currently excludes `data/`, database files and WAL/SHM sidecars, and common backups. The target keeps the user-selected `new-app/data/workops.db` location and adds a tracked-index/CI guard so force-added or renamed database artifacts are detected.
+- **Provider credentials:** Azure PAT is read from the process environment; GitHub credentials may come from local config or environment. `src/index.ts` loads `.env` for app startup and the export npm scripts use Node's `--env-file`; the standalone Azure preflight scripts read `process.env` and do not load `.env` themselves. Values were not inspected. The target recommendation is an OS credential store with only references/status in the operational database; this requires DEC-002 approval and platform validation.
+- **Local database hygiene:** `new-app/.gitignore` currently excludes `data/`, database files and WAL/SHM sidecars, and common backups. `new-app/data/workops.db` is a proposed target path matching the current relative default, not a user-approved location; DEC-003 remains open. A tracked-index/CI guard is required in implementation.
 - **Operations:** health/readiness routes, metrics/tracing hooks, structured logging, scheduler controls, lock abstractions, and audit/export endpoints exist. Presence is not evidence of a deployed or correctly configured control plane.
-- **Authentication (current source only):** OIDC/Entra and shared HTTP Basic operator/viewer paths are represented. These are legacy application-user controls, not the target product direction. The target is a single local OS user with no app login/roles and a hard loopback-only service boundary.
-- **Plan/run reachability:** `PlanTasksUseCase` issues and persists signed snapshots; `ExecuteTasksUseCase` consumes them. However, `src/index.ts` omits `executeTasks` when constructing `AppServer`, while `useTeamPlanning` submits a `planToken`. The mounted `/tasks/execute` handler therefore returns 500 for the UI's token path. Its legacy no-token branch instead calls `CreateTasksUseCase` directly. The use case's direct tests do not prove this serve composition path.
+- **Authentication (current source only):** OIDC/Entra and shared HTTP Basic operator/viewer paths are represented. The proposed local single-operator profile would replace them only after DEC-011 approval and a tested loopback boundary; the no-login model is not yet a settled product decision.
+- **Deployment assets:** `Dockerfile`, Helm chart, autoscaling, enabled ingress, and `LISTEN_HOST=0.0.0.0` chart configuration are present. The tracked release workflow file is nested at `new-app/.github/workflows/release.yml`; it is not discovered by GitHub Actions while `AzureTasks` is the repository root. These assets conflict with the proposed local-only profile. The release model must be decided under DEC-011; these hosted/container assets must not be presented as supported until reconciled with the approved security model.
+- **CI/CD:** The repository-level `.github/workflows/ci.yml` is discoverable and sets `working-directory: new-app`. The additional `new-app/.github/workflows/ci.yml` and `release.yml` files are nested below GitHub's workflow discovery directory and are not active workflows in this repository layout. The nested CI also lacks a `working-directory` setting, so moving it to the root without adjustment would run npm from the wrong directory. Workflow files were inspected, but no workflow run was executed or claimed as passing.
+- **Script side effects:** The npm command catalog is in `new-app/package.json`. Azure export and preflight scripts perform authenticated remote reads; export also writes a local SQLite database. `state:restore`, `azure:normalize`, and `apply-azure-db-indexes.mjs` mutate local files/databases. Read-only preflight names do not certify provider permissions or authorize task writes. See [`SCRIPT_REFERENCE.md`](./SCRIPT_REFERENCE.md) for the inventory and precise boundaries.
+- **Plan/run reachability:** `PlanTasksUseCase` issues and persists signed snapshots; `ExecuteTasksUseCase` consumes them. However, `src/index.ts` omits `executeTasks` when constructing `AppServer`, while `useTeamPlanning` submits a `planToken`. The token route therefore returns 500 in the normal serve composition. Its no-token branch instead calls `CreateTasksUseCase` directly. The token branch does not enforce `confirm: true`, and the use case accepts but does not enforce its `confirm` input. Direct use-case tests and mocked UI tests do not prove the real serve-composition path.
 - **Session presentation (legacy):** `useSession` treats a failed `/api/session` request as an authenticated admin-like local operator. The target removes this login/session flow; the implementation migration must replace it with local database/loopback readiness and must not rely on the current role-based guards.
 
 ### 2.3 Current entry points and route families
@@ -77,7 +84,7 @@ The auto-closure router is mounted under `/api/auto-closure`, and activation dep
 | Automation/scheduling | Present/partial | Local timers and persisted settings/checkpoints exist; fresh defaults are off, but activation reuses `autoCloseEnabled`; durable unique occurrence records are absent. | Keep off by default, separate policy kinds/consents, persist occurrences, and prevent blind catch-up/replay. |
 | Audit/activity/logs | Present | Large and visible, but durability/attribution/scale claims need verification | Durable append-only audit, cursor pagination, actor/run linkage, retention controls, restricted exports. |
 | Auto-closure policy subsystem | Mounted but partial/inconsistent | `/api/auto-closure` routes and repositories are wired; stored rules are not shown to control the separate evidence policy engine used for closure decisions. | Consolidate configuration, simulation, scheduling, and execution behind one enforceable versioned authority. |
-| Multi-tenancy/enterprise identity | Schema/infrastructure present, runtime scope unclear | Not part of the local single-operator target; do not infer support from schema/middleware | Keep one configured project and loopback-only access. Any future hosted/shared mode requires a new approved authentication and tenant-isolation design. |
+| Multi-tenancy/enterprise identity | Schema/infrastructure present, runtime scope unclear | Proposed local profile would limit scope, but DEC-007/DEC-011 are open; do not infer support from schema/middleware | Confirm project count and operator/deployment model before selecting connection isolation or authentication requirements. |
 | AI assistance | Not evidenced as a product capability | Opportunity, not a dependency | Add decision support only: explain blocked rows, recommend review order, summarize runs. No autonomous Azure write or invented facts. |
 
 ## 4. Critical gaps and inconsistencies
@@ -91,13 +98,14 @@ The auto-closure router is mounted under `/api/auto-closure`, and activation dep
 - Thursday/planning-window behavior is not sufficiently explained in the UI and must become configuration-driven Planning Window language.
 - React integration, Playwright, E2E, and accessibility harnesses are present. Static inventory does not establish that the target screen/state matrix is covered; these suites were not run in this audit.
 - Person identity, member selection, loading/error patterns, and toast behavior are duplicated rather than governed by shared contracts.
-- `useSession` converts a failed session request into an authenticated admin-like UI state. `useTeamPlanning` also converts calendar and Explorer read failures into default/empty values, which can hide unavailable or partial data. These are legacy presentation fallbacks; current server guards remain necessary until replacement, while the target relies on the local-only boundary and honest data completeness.
+- `useSession` converts a failed session request into an authenticated admin-like UI state. `useTeamPlanning` also converts calendar and Explorer read failures into default/empty values, which can hide unavailable or partial data. These are legacy presentation fallbacks; do not remove current server guards until DEC-011 selects an access model. Honest data completeness is required under either model.
 - The browser GET cache has a 10-second TTL but no maximum entry count or connection/session key. Delivery summary calculations can also produce zero-valued totals before source freshness/completeness is known.
 
 ### 4.2 Planning and safety
 
 - Preview must describe exactly the actions a later execution performs; a recomputed selector is not acceptable confirmation identity.
 - The UI submits the persisted `planToken`, but the server composition does not inject `executeTasks`; the intended stored-plan execution branch is therefore not reachable in the normal serve path. The alternate no-token branch recomputes through `createTasks`.
+- The token-bearing API branch does not currently enforce explicit live-write confirmation even though the UI sends `confirm: true`; `ExecuteTasksUseCase` also does not enforce its optional `confirm` input. Tests must cover missing token, missing confirmation, the real server composition, and the UI's surfaced error/success states before this path is treated as working.
 - Ambiguous provider writes require an uncertain state and reconciliation, never blind replay.
 - Read caches cannot be reused to verify a just-completed remote mutation.
 - Multi-entry-point rules for plan, ad-hoc, activation, closure, repair, scheduler, CLI and HTTP must be identical.
@@ -117,12 +125,12 @@ The auto-closure router is mounted under `/api/auto-closure`, and activation dep
 
 ### 4.4 Security, privacy and governance
 
-- Current Basic/OIDC credentials and app roles are legacy source behavior; the target has no app login or user-level permissions and is safe only when bound to loopback for one trusted local OS user.
-- Azure DevOps/GitHub integration tokens are stored in the local database by user decision, with restrictive OS file permissions only. Database/sidecar/backup files must not be tracked; token values are write-only in UI/API and absent from logs/plans/audits/exports.
+- Current Basic/OIDC credentials and app roles are observed source behavior. Removing them is conditional on DEC-011 approval of the local-only profile; otherwise the shared/hosted access model must be designed and tested.
+- The earlier target draft described plaintext database token storage as user-approved, but no traceable approval was found. The proposed target now recommends an OS credential store with DB references only (DEC-002); no credential custody approach is approved yet. Database/sidecar/backup files must not be tracked, and token values must never be logged/exported or copied into plans/audits.
 - Export, logging, journal and telemetry content may include employee data and must have scoped access, retention, redaction and legal-hold controls.
-- Loopback binding, Host/Origin/Fetch Metadata/CSRF checks and rate limits must be validated on real routes. A reverse proxy or remote/network-accessible topology is out of target scope.
+- If DEC-011 approves local-only, loopback binding, Host/Origin/Fetch Metadata/CSRF checks and rate limits must be validated on real routes. If shared/remote access is selected, replace this control model before implementation; do not expose the current configurable listener.
 - `tenantGuard` is mounted, but `REQUIRE_TENANT` is optional and target tenant can be selected from a request header/query or authenticated context; the current code permits Admin cross-tenant selection. The target should use only saved local connection IDs, not request-selected tenant identity; no application role model is needed.
-- `server.ts` requires `API_AUTH_TOKEN` in production even when OIDC is configured and binds configurable hosts. Both are incompatible with the local no-login target; implementation must remove app authentication only together with enforced loopback-only binding and origin/CSRF checks. Current code must not be exposed remotely.
+- `server.ts` requires `API_AUTH_TOKEN` in production even when OIDC is configured and accepts a configurable listener host. These behaviors must be reconciled with the approved DEC-011 deployment model; current code must not be exposed remotely without the existing access boundary and an explicit security review.
 - `createDatabase()` defaults to `data/workops.db` relative to the app working directory and creates the parent directory; `new-app/.gitignore` excludes `data/`, database files and WAL/SHM sidecars. The inspected open path does not itself document/check owner-only file permissions. No database contents were read.
 - Readiness does not prove write permission, restore capability, certificate trust, credential rotation, scheduler safety or backup recovery.
 
@@ -142,7 +150,7 @@ These contradictions are resolved by authority, not by choosing the newest claim
 
 ### Target persona
 
-**Local Operator:** one person running the application under their local OS account. They have the same complete application access for connection/token settings, roster/calendar/policies, planning, reviewed Azure operations, activity, exports, backups and recovery. The app does not distinguish an administrator, viewer, engineer, auditor, or other application user. Azure roster members and organizational roles are task/team data only, not application accounts or permissions.
+**Proposed Local Operator:** one person running the application under their local OS account. This is a recommended persona only, pending DEC-011. If approved, that operator has the same application access for connection/credential settings, roster/calendar/policies, planning, reviewed Azure operations, activity, exports, backups and recovery. If shared access is required, define distinct personas, authentication, authorization, accountability, and data boundaries before implementation.
 
 ### Product promise
 
@@ -166,7 +174,7 @@ It must not claim attendance, hours worked, employee productivity, or task compl
 | P1 | Complete screen/state system and all advertised journeys | Removes dead ends and inconsistent workflow behavior. |
 | P1 | Cursor pagination, freshness/completeness, shared errors and bounded streaming | Makes dashboards, activity and telemetry reliable at scale. |
 | P1 | Calendar/availability and capacity policy shared by UI, API, CLI and scheduler | Prevents inconsistent planning and fabricated estimates. |
-| P0 | Local-only deployment boundary and OS-user database protection | No app login/roles in v1 is acceptable only with hard loopback binding, same-origin/CSRF checks, owner-only DB/token permissions and no hosted/remote access. |
+| P0 | Resolve deployment/operator model and data protection | DEC-011 and DEC-012 must be approved before choosing authentication, listener, access, data-at-rest, or release-packaging behavior. |
 | P2 | Read-only AI assistance, scoped notifications and governed exports | Useful automation without granting autonomous mutation authority. |
 | P3 | Multi-host, multi-project or multi-region scale | Enterprise enhancement; must be separately validated and is not implied by existing schemas. |
 
@@ -183,7 +191,10 @@ Primary current-source evidence:
 - [plan use case](../new-app/src/application/use-cases/plan-tasks.ts), [execute use case](../new-app/src/application/use-cases/execute-tasks.ts), [activation](../new-app/src/application/use-cases/activate-daily-tasks.ts), and [closure](../new-app/src/application/use-cases/close-daily-tasks.ts)
 - [SQLite/PostgreSQL schemas](../new-app/src/infrastructure/persistence/schema/), [database setup](../new-app/src/infrastructure/persistence/database.ts), [file journal](../new-app/src/infrastructure/journal/file-journal-repo.ts), and [atomic writer](../new-app/src/infrastructure/persistence/atomic-file-writer.ts)
 - [Azure work-item adapter](../new-app/src/infrastructure/azure/work-item-service.ts), [scheduler](../new-app/src/infrastructure/scheduler/node-scheduler-repo.ts), [RBAC](../new-app/src/infrastructure/auth/rbac.ts), and [tenant guard](../new-app/src/infrastructure/auth/tenant-guard.ts)
+- [Docker packaging](../new-app/Dockerfile), [Helm deployment defaults](../new-app/chart/values.yaml), and the [nested release workflow file](../new-app/.github/workflows/release.yml) evidence the container/Helm path that must be reconciled with DEC-011; the nested workflow is not active from this repository root.
+- [Secret-manager port](../new-app/src/domain/ports/secret-manager.ts) and [current secret-manager adapters](../new-app/src/infrastructure/security/secret-manager.ts) show environment, Kubernetes-mounted and Azure Key Vault paths; no local OS-keychain adapter is evidenced.
 - Existing tests include [immutable plan integration coverage](../new-app/tests/integration/immutable-plan.test.ts) and [journal durability unit coverage](../new-app/tests/unit/journal-durability.test.ts); they were inspected but not run.
-- Both [root CI](../.github/workflows/ci.yml) and [application-local CI](../new-app/.github/workflows/ci.yml) are present. Their commands and coverage differ; neither was executed in this assessment.
+- The [repository-level CI workflow](../.github/workflows/ci.yml) is discoverable and targets `new-app`. The tracked [nested CI file](../new-app/.github/workflows/ci.yml) is not discoverable as a GitHub Actions workflow from this repository root. Neither file's checks were executed in this assessment.
+- [Developer guide](./DEVELOPER_GUIDE.md) and [script reference](./SCRIPT_REFERENCE.md) document source locations, command usage, and side-effect boundaries; they are non-normative.
 
 Private state, secrets, journal contents, database contents and live external data were deliberately excluded from this audit.

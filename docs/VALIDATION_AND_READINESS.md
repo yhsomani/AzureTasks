@@ -1,34 +1,37 @@
 # Documentation Validation and Readiness Report
 
-**Assessment date:** 2026-11-28  
-**Phase:** Documentation only  
-**Documentation gate:** Ready for explicit review; reviewer sign-off is pending  
-**Implementation gate:** Not approved; code work must not begin
+| Field | Value |
+|---|---|
+| Assessment date | 2026-11-28 |
+| Phase | Documentation only |
+| Documentation gate | Proposed blueprint prepared; material decisions and reviewer sign-off are pending |
+| Implementation gate | Not approved; code work must not begin |
 
 ## 1. Decision
 
-The centralized documentation package is sufficient to serve as the proposed implementation blueprint. It deliberately does not claim that the target is implemented or that production readiness has been achieved.
+The centralized package specifies a broad proposed product blueprint and separates observed implementation from target behavior. It is not yet implementation-ready for execution: deployment/operator scope, credential custody, database/platform, data protection, retention, tenant semantics, and several external operational decisions remain unapproved.
 
-Approval is still required because the package contains external decisions and release evidence that repository inspection cannot supply. Those items are listed as blocking assumptions, risks or acceptance gates rather than silently resolved.
+Approval is required before implementation. The proposed local-only, single-operator profile and OS credential-vault recommendation are not represented as user-approved. The blocking decisions are listed in SSOT §21 and this report; no release or production-readiness claim follows from this documentation.
 
 ## 2. Scope validation
 
 | Required scope area | Coverage | Result |
 |---|---|---|
-| Product vision, outcomes and boundaries | SSOT §§2–4 and reassessment addendum | Complete |
-| Persona and access model | SSOT §§2–3, 7, 13, 22, 32.10; audit §5 | Complete: one Local Operator, no app-level roles/login |
+| Product vision, outcomes and boundaries | SSOT §§2–4 and reassessment addendum | Specified as proposal; deployment/audience approval pending |
+| Persona and access model | SSOT §§2–3, 7, 13, 22, 32.10; audit §5 | Proposed Local Operator; DEC-011 open; shared/hosted alternative requires a different access contract |
 | Modules, features, micro/nanofeatures | SSOT §§7–8, 22–24 and addendum module decomposition | Complete |
 | User journeys and end-to-end flows | SSOT §§6, 22 | Complete (J01–J14) |
 | System/application flows and business rules | SSOT §§5, 10, 12, 16 | Complete |
 | UI/UX, responsive and accessibility contract | SSOT §§7–8, 23–24; browser acceptance in §20 | Complete |
-| Architecture, technical decisions and dependencies | SSOT §§9–12, 15, 25 | Complete target; later scale gated |
-| Data ownership/entities/relationships | SSOT §§9, 32.3, 32.12 | Complete logical contract; SQL dialect/driver validation remains W05 |
+| Architecture, technical decisions and dependencies | SSOT §§9–12, 15, 25 | Proposed modular monolith/current stack; DEC-003, DEC-007, DEC-011, DEC-014 open |
+| Data ownership/entities/relationships | SSOT §§9, 32.3, 32.12 | Proposed logical contract; credential custody, encryption, database/platform and retention decisions remain open |
 | API/CLI and integration contracts | SSOT §§11, 32.4, 32.11 | Complete target wire contract; tenant field mappings remain DEC-001 |
-| Security, privacy and local trust boundary | SSOT §13 and audit §§4.4, 6 | Complete target; local OS/file-boundary evidence remains to be tested |
+| Security, privacy and trust boundary | SSOT §13 and audit §§4.4, 6 | Local profile is conditional on DEC-011; DEC-002/005/012 and evidence gates remain open |
 | AI capability and automation opportunities | SSOT reassessment addendum | Complete with no-autonomous-write boundary |
 | Testing/quality/acceptance | SSOT §§16–17, 20 | Complete |
-| Deployment, backup, recovery and operations | SSOT §§15, 19–20 | Complete target; execution proof open |
-| Current-state cross-check | Current-State Product Audit; source baseline `80ea80c6e804b21d06274d5bd94746248e66f4c9` | Complete for documented source paths; tests/build/live behavior were not executed |
+| Deployment, backup, recovery and operations | SSOT §§15, 19–20, 27 | Proposed local profile; deployment, credential, encryption and recovery approvals/evidence open |
+| Current-state cross-check | Current-State Product Audit; source baseline `80ea80c6e804b21d06274d5bd94746248e66f4c9`; HEAD `e3c276ccdd1b2969010dd22517a460cd3a49d2f7` | Source tree unchanged between inspected baseline and HEAD; tests/build/live behavior not executed |
+| Product/technical decision status | SSOT §21; DEC-001–DEC-014 | Open; proposal defaults are not treated as approvals |
 | Documentation consolidation | All maintained docs centralized under `docs/` | Complete |
 | Code-level change verification | Git status/diff path classification | Passed: documentation paths only |
 
@@ -41,6 +44,7 @@ The SSOT uses stable identifiers:
 - **S:** screens and page contracts;
 - **E:** edge/failure scenarios;
 - **W:** ordered work packages;
+- **DEC:** product/architecture/privacy decisions requiring a dated approval record;
 - **A/REC:** evidence/risk remediation identifiers in source material where retained;
 - **FR/NFR/BR** only appear where an archived evidence document defined them; do not import those stale IDs as current requirements.
 
@@ -49,12 +53,12 @@ Every implementation ticket must include:
 1. affected SSOT `REQ` identifier and applicable J/S/E/W identifiers;
 2. source modules and affected API/data contract;
 3. automated tests;
-4. local-network/OS-boundary, provider-token and privacy impact (no app-role matrix);
+4. impact to the approved deployment/access model, credential custody, data protection and privacy;
 5. migration and rollback impact;
 6. exact-SHA evidence;
 7. owner and acceptance status.
 
-No mutation feature is accepted without at least one before-dispatch block case, accepted-and-verified case, accepted-unverified case, uncertain/reconciliation case, reload/duplicate-submission case, and non-loopback/foreign-origin/invalid-CSRF rejection case. Role-matrix tests are not part of the target because there are no app roles.
+No mutation feature is accepted without at least one before-dispatch block case, accepted-and-verified case, accepted-unverified case, uncertain/reconciliation case, and reload/duplicate-submission case. Add loopback/foreign-origin/CSRF tests if DEC-011 selects a local profile; test authentication/authorization boundaries if it selects shared or hosted access. Do not assume either model before approval.
 
 ## 4. Cross-checks performed
 
@@ -63,13 +67,13 @@ No mutation feature is accepted without at least one before-dispatch block case,
 - Daily, team planning, delivery intelligence, governance, local settings and maintenance flows are represented in both the target and evidence audit.
 - J01–J14 cover setup, coverage inspection, reviewed execution, ad-hoc work, lifecycle, team/calendar, automation, recovery, audit/export, settings, notification, CLI and maintenance.
 - Current incomplete navigation entries are not treated as complete target features; the SSOT requires all advertised views to have explicit ready/empty/partial/error/stale states or be removed from navigation.
-- The source audit records that the legacy UI session hook presents an admin-like local state after `/api/session` failure. The target removes this login/session flow; database and loopback-boundary failures suspend writes instead.
+- The source audit records that the legacy UI session hook presents an admin-like local state after `/api/session` failure. If DEC-011 selects local-only, replace this behavior with explicit local readiness and fail-closed writes; otherwise redesign the session/authorization flow for the approved personas.
 - The source audit records that the UI submits a plan token while the serve composition does not inject `ExecuteTasksUseCase`; the corresponding legacy no-token branch recomputes task creation. This is a P0 implementation gap, not an accepted target flow.
-- There is no viewer/user-role mode in the target. All Local Operator controls are available, while domain, plan, policy, loopback and CSRF gates remain mandatory.
+- The proposed local profile has no viewer/user-role mode; it is not approved. Its domain/plan/policy and loopback/CSRF gates remain mandatory if selected.
 
 ### 4.2 Architecture and module dependencies
 
-- The target remains a modular monolith; microservices and event brokers are deferred until measured scale justifies them.
+- The proposed target is a modular monolith; microservices and event brokers are deferred until measured scale justifies them. Runtime, deployment and persistence selections still need approval.
 - UI, API, CLI and scheduler depend on the same application/domain mutation rules.
 - Provider transport and storage are behind ports/adapters.
 - The operational database and read-only telemetry snapshot are distinct data owners.
@@ -78,45 +82,51 @@ No mutation feature is accepted without at least one before-dispatch block case,
 
 ### 4.3 Data/API consistency
 
-- `Connection`, `IntegrationCredential`, `Member`, identity, series, calendar, plan/action, run/action, audit, policy, occurrence and notification entities align with J03–J12, REQ-01–REQ-16, and the v2 endpoint families.
+- `Connection`, `IntegrationCredentialReference`, `Member`, identity, series, calendar, plan/action, run/action, audit, policy, occurrence and notification entities align with J03–J12, REQ-01–REQ-16, and the v2 endpoint families.
 - Plan ID/hash/action IDs replace client-reconstructed patch bodies.
 - `Run`, `RunAction`, `remoteOutcome`, `verificationStatus` and `auditStatus` are distinct; one boolean cannot represent completion.
-- List endpoints use bounded cursor pagination; exports are locally scoped and safe for the single Local Operator.
+- List endpoints use bounded cursor pagination; export access and scope must follow the deployment model approved under DEC-011.
 - Error responses require stable codes, request/run IDs, retry guidance and safe provider-error redaction.
 - Existing telemetry endpoints are modeled as read-only project-scoped queries; they do not authorize task mutations.
 - Section 32.11 defines discriminated plan requests, confirmation/idempotency, action/run states, common envelopes, cursors, and SSE event shape. Section 32.12 defines the logical entities, types, keys, and persistence ownership.
 
 ### 4.4 Security/operations alignment
 
-- The target has no app authentication, user accounts, roles or role-specific permissions. It is local-only, loopback-bound, and uses the OS user/file-permission boundary.
-- `REQUIRE_TENANT`, the current tenant guard, and Basic/OIDC middleware are observed legacy code, not target authorization. Saved connection scope and provider capabilities still constrain data and operations.
-- Same-origin/Host/Origin/Fetch Metadata/CSRF checks, strict loopback binding, TLS-verified outbound provider requests and OS-only DB/WAL/token permissions remain mandatory.
-- Azure DevOps/GitHub tokens are stored plaintext in the local database by user decision; they are write-only through the UI/API, omitted from logs/exports/audit, and protected by file permissions. No hosted mode is permitted under this design.
+- The local-only/no-role model is a proposal pending DEC-011, not an approved access design. Current Basic/OIDC and role middleware remain observed source behavior; implementation must not remove them before the target boundary is approved and tested.
+- `REQUIRE_TENANT`, the current tenant guard, and Basic/OIDC middleware are observed code, not target authorization requirements. Saved connection scope and provider capabilities must constrain data and operations under whichever access model is approved.
+- Loopback/Host/Origin/Fetch Metadata/CSRF checks apply if DEC-011 selects local-only. Shared/hosted access requires an authenticated actor, authorization, tenant isolation, session/security and operations design first.
+- The prior draft's plaintext database-token policy has no traceable user approval. The proposal is an OS credential store with DB references only (DEC-002); supported platforms and failure/recovery behavior remain unvalidated.
+- Operational-data/backup encryption, retention/legal hold, and provider-token custody remain open under DEC-012, DEC-005, and DEC-002. Do not equate OS file permissions with encryption.
+- The current Docker/Helm/release assets include non-loopback ingress/binding and must be reconciled with the approved deployment model before any release packaging.
 - Backups, restore drills, schema compatibility, crash recovery, emergency pause, schema revision and exact-SHA artifacts are release gates, not design claims.
 
 ### 4.5 Requirements quality
 
-- Scope limits, the single Local Operator model, state vocabulary, explicit failure behavior, date/time rules, idempotency, plan expiry, input bounds and release proof are specified.
+- Scope limits, proposed personas, state vocabulary, explicit failure behavior, date/time rules, idempotency, plan expiry, input bounds and release proof are specified; product-level decisions remain pending.
 - Unknown data is not silently converted to zero, empty, eligible or successful.
 - Provider unavailability and optional integration failure are distinct from a verified zero result.
 - All externally dependent outcomes retain an explicit evidence gate.
 
 ## 5. Open decisions and assumptions
 
-Rows marked as resolved record user-approved product direction; they still require implementation evidence. All other entries remain open until the named function supplies evidence or approval.
+No decision is treated as approved without a traceable approval record with approver, date, scope, and rationale. Proposed defaults are not approvals. All decisions below remain open until the named function supplies that record.
 
-| ID | Decision / assumption | Default until resolved | Blocking scope | Proposed owner |
+| ID | Decision / assumption | Recommended interim treatment | Blocking scope | Proposed owner |
 |---|---|---|---|---|
-| DEC-001 | Approved tenant process fields, states, transitions, required closure fields and work-hour semantics | Block incompatible writes; do not invent values | Lifecycle, planning, go-live | Azure product owner/domain administrator |
-| DEC-002 | Local-only access and integration-token policy | Resolved by user direction: no app login/roles; loopback-only; plaintext Azure/GitHub tokens in `new-app/data/workops.db` with restrictive OS permissions, no application encryption in v1 | Any hosted/shared/non-loopback mode remains out of scope and needs a new security design | Product + security reviewer |
-| DEC-003 | Supported SQLite driver/OS build and migration/restore compatibility; PostgreSQL remains a separately gated enterprise option | Single-host SQLite WAL is the v1 target; no dual operational truth | Durable plans/runs, migration, restore | Architecture + storage owner |
+| DEC-001 | Tenant process fields, states, transitions, closure evidence, work-hour semantics | Block incompatible writes; never invent values | Lifecycle, planning, go-live | Azure product owner/domain administrator |
+| DEC-002 | Provider credential custody and supported OS vaults | Recommend OS-native credential store; no plaintext DB fallback; approval and compatibility tests required | Setup, integrations, backup/restore | Product + Security/Privacy |
+| DEC-003 | Operational store, driver, supported OS/runtime, migration and restore | Recommend one local SQLite WAL store; no dual writers; selection pending | Durable plans/runs, migration, restore | Architecture + storage owner |
 | DEC-004 | Regional holiday and leave ownership/source of truth | Explicit local records; unresolved member calendar blocks automation | Calendar/automation | Product + HR/operations owner |
-| DEC-005 | Audit/employee-data retention and legal hold | No purge; restricted encrypted retention | Audit/export/privacy | Privacy/security/legal owner |
-| DEC-006 | Notification recipients and minimum payload | Disabled | Notifications | Product + channel owner |
-| DEC-007 | Real organization/team/project scope and scale envelope | One configured project, one active writer, documented bounds | Release capacity | Product + Azure admin |
-| DEC-008 | AI provider/hosting/data-processing approval, if AI is enabled later | AI capability disabled | AI summaries/recommendations | Security + privacy + product |
-| DEC-009 | Local backup cadence, restore objective and support expectations | No hosted SLA/on-call target; Local Operator selects backup frequency and acceptable restore time | Local data recovery | Product + local operations owner |
-| DEC-010 | Approved browser/accessibility compatibility matrix | WCAG claims prohibited until audited | Frontend release | Product + accessibility QA |
+| DEC-005 | Audit/employee-data retention, legal hold, export and deletion | No destructive purge until policy/approval; no claim of encrypted retention | Audit/export/privacy | Privacy/security/legal owner |
+| DEC-006 | Notification recipients and minimum payload | Disabled; synthetic test only until approved | Notifications | Product + channel owner |
+| DEC-007 | Project/connection count and scale envelope | One project and bounded roster are proposals; validate real workload | Release capacity | Product + Azure admin |
+| DEC-008 | AI provider/hosting/data-processing approval, if enabled later | AI capability disabled | AI summaries/recommendations | Security + privacy + product |
+| DEC-009 | Local backup cadence, recovery objective and support expectations | No hosted SLA; recovery objectives require approval | Local data recovery | Product + local operations owner |
+| DEC-010 | Browser/OS/accessibility compatibility matrix | No compatibility or WCAG claims until approved and audited | Frontend release | Product + accessibility QA |
+| DEC-011 | Product audience, deployment topology, and operator/accountability model | Local single-operator is a recommendation only; do not remove auth or expose a listener until approved | Authentication, authorization, UI, release packaging | Product + Security + Operations |
+| DEC-012 | Operational-data and backup/export encryption, key ownership, recovery | Recommend OS full-disk encryption and encrypted backups/exports; file permissions alone are insufficient | Data storage, exports, restore, release | Security + Privacy + Operations |
+| DEC-013 | Product name/brand | 3in1 Task Studio is an internal working name only | External launch and user-facing materials | Product |
+| DEC-014 | Runtime/framework and architecture direction | Current Node/TypeScript/Express/React modular-monolith stack is a recommendation, not an accepted decision | Runtime, frontend, packaging, security and long-term support | Architecture + Product |
 
 No implementation assumption should be made from the blank/default values of these decisions.
 
@@ -127,11 +137,12 @@ No implementation assumption should be made from the blank/default values of the
 | Preview/execution scope drift | Critical | W01/W06/W07 require immutable plans, exact action selection and idempotency. |
 | Wrong identity/date/source/tenant mutation | Critical | Canonical key, verified identity, tenant metadata and revision gates block affected actions. |
 | Ambiguous provider write replay | Critical | Persist intent; mark uncertain; reconcile read-only; never blindly retry creates/PATCH. |
-| No individual human attribution | Accepted local-only trade-off | All app actions use the `local_operator` actor. The install is one trusted OS user; do not share the OS account/database or claim per-person attribution. |
+| No individual human attribution | Conditional trade-off if DEC-011 approves local single-user operation | Record local installation/operator context; do not claim individual attribution. Shared access requires a human actor/audit design. |
 | Dormant or duplicate policy authority | High | Single enforcement service; missing policy denies; dead route/logic removed only in implementation phase. |
 | Incomplete or stale telemetry represented as zero | High | Snapshot/completeness/freshness metadata and explicit unavailable/partial state. |
 | JSON/file and relational dual truth | High | Atomic migration, no dual write, one authoritative adapter per deployment. |
-| Local database/token/audit exposure | High, accepted local-v1 trade-off | V1 has no app roles or DB encryption. `new-app/data/` and DB/WAL/SHM/backups are owner-only and excluded from Git; token fields are write-only and never exported/logged. A compromised/shared OS account exposes tokens and audit data; hosted/shared use is blocked until a separately approved encryption/auth design exists. |
+| Local database/token/audit exposure | High; mitigation decisions are open | DEC-002 selects token custody; DEC-012 selects data-at-rest/backup protection; DEC-005 selects retention. A compromised OS account exposes local data. Do not call owner-only permissions encryption. |
+| Conflicting deployment artifacts | High | Docker/Helm, ingress, autoscaling and release packaging conflict with the proposed local-only profile. DEC-011 must settle supported deployment before these artifacts are exposed or shipped. |
 | Scheduler catch-up or duplicate execution | High | Persisted occurrence and attempt identity; missed windows are logged and skipped. |
 | AI-generated conclusion treated as fact | High if enabled | Recommendation-only contract, citations to exact evidence, no write tools, human review. |
 | Documentation mistaken for live evidence | High | Exact SHA/artifact/environment ledger; archive label and explicit evidence class. |
@@ -141,10 +152,11 @@ No implementation assumption should be made from the blank/default values of the
 Documentation completion does not satisfy these gates:
 
 - Exact release SHA, dependency lock, SBOM and built artifact hashes.
+- Explicit DEC-002/003/005/007/011/012/014 approvals; product name confirmation under DEC-013 before external launch.
 - Authorized read-only tenant schema/identity/source/date preflight.
 - Separately authorized bounded staging create/activate/close/repair/restore tests.
-- Confirm loopback-only binding, Host/Origin/Fetch Metadata/CSRF checks, and rejection of non-loopback/foreign-origin calls.
-- Confirm POSIX/Windows owner-only permissions for `new-app/data/`, DB, WAL/SHM, temporary files, backups and exports; verify tokens never appear in UI read responses, logs, plans, audits or exports.
+- Confirm that deployment behavior matches DEC-011. If local-only is approved, verify hard loopback binding, Host/Origin/Fetch Metadata/CSRF checks and rejection of non-loopback/foreign-origin calls; if shared/hosted is approved, verify its complete authentication/authorization/tenant-isolation boundary.
+- Confirm POSIX/Windows owner-only permissions for `new-app/data/`, DB, WAL/SHM, temporary files, backups and exports; test DEC-012 encryption/key recovery; verify tokens never appear in UI read responses, logs, plans, audits or exports and that the OS credential vault meets DEC-002.
 - Confirm database first-run creation, existing-file reuse, forward migration, corrupt/future-schema fail-closed behavior, and no empty/JSON fallback.
 - Confirm `.gitignore` and Git-index/CI guards exclude database files, WAL/SHM, token backups, dumps and exports.
 - Backup and isolated restore drill with local file permissions and reconciliation of uncertain Azure operations; measure a locally approved recovery target.
@@ -156,18 +168,18 @@ Documentation completion does not satisfy these gates:
 
 ## 8. Documentation-only boundary check
 
-The pre-existing user worktree already contained the document move into `docs/`. It was preserved; this reassessment changed documentation only.
+The initial worktree was clean at HEAD `e3c276ccdd1b2969010dd22517a460cd3a49d2f7`. The current assessment edited documentation only. All maintained Markdown and the historical ER diagram are centralized under `docs/`; `new-app/data.txt` is an application data artifact, not treated as documentation, and was not moved or read. The hidden `.agents/` inventory contains code/test artifacts and placeholders, not maintained documentation.
 
 | Check | Result |
 |---|---|
-| Tracked/untracked path classification | Tracked deletions are legacy documentation; all documentation changes are under `docs/`. No source, runtime, configuration, dependency, test, database, CI/CD, chart, container, or deployment path changed. No changes were staged. An unrelated untracked root `.DS_Store` was observed and left untouched; its origin was not investigated. |
-| Maintained Markdown locations | All current maintained `.md` files are under `docs/` or `docs/archive/`; no maintained Markdown document remains in the project root or `new-app/`. |
-| Archive preservation | Ten superseded Markdown source documents match their original `HEAD` blobs byte-for-byte; the ER SVG also matches byte-for-byte. The former `PROJECT_MASTER_PLAN.md` content is consolidated into the normative SSOT rather than retained as a second authority. |
+| Tracked/untracked path classification | Changes made by this reassessment are limited to Markdown files under `docs/`; no source, runtime, configuration, dependency, test, database, CI/CD, chart, container, or deployment path changed. No changes were staged. |
+| Documentation locations | All tracked Markdown and the ER SVG are under `docs/` or `docs/archive/`; no maintained project Markdown remains at root or under `new-app/`. The `new-app/data.txt` asset is treated as data, not a document. |
+| Archive policy | Historical docs remain under `docs/archive/` and are explicitly non-normative; `docs/README.md` is the index and SSOT is the only normative specification. Old content must not override requirements. |
 | Database Git hygiene | No database artifact is tracked. Existing `new-app/.gitignore` excludes `data/`, SQLite database/sidecar files and backup patterns; W05 adds a tracked-index/CI guard as implementation acceptance. |
-| Local documentation links | 56 local file/folder links and 4 local Markdown anchors resolve across the maintained/index documents. |
-| Tests/builds/live calls | Not run. This was a documentation-only evidence audit; existing tests and CI were inspected, and no database or provider operation was performed. |
+| Documentation links and consistency | Local links and anchors in maintained docs are checked in the final verification; archived source links remain historical and may be stale. |
+| Tests/builds/live calls | Not run because the phase is documentation-only; the shell also lacks `node`. Existing tests and CI were inspected. No database or provider operation was performed. |
 
-This boundary check applies to the current working tree at the assessment SHA; it is not a production or release certification.
+This boundary check applies to the working tree at completion; it is not a production or release certification.
 
 ## 9. Sign-off
 
@@ -180,6 +192,6 @@ This boundary check applies to the current working tree at the assessment SHA; i
 | Testability and release gates | QA/release owner | Pending |
 | Documentation completeness and authority | Product + architecture | Pending phase approval |
 
-**Final documentation status:** Ready for explicit review and approval.  
-**Implementation status:** Blocked until approval is recorded.  
-**Hosted/remote deployment status:** Out of scope and not approved. Local-release gates and reviewer approvals remain open.
+- **Final documentation status:** Proposed blueprint ready for stakeholder review; not approved or implementation-ready until blocking decisions and sign-offs are recorded.
+- **Implementation status:** Blocked until approval is recorded.
+- **Deployment status:** No deployment profile is approved. The local-only profile is a proposal; hosted/remote scope requires a separate target design. Release gates and reviewer approvals remain open.
