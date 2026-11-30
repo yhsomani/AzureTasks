@@ -23,6 +23,7 @@ describe('work-item observation freshness', () => {
   });
 
   it('invalidates observations around patch before independent verification', async () => {
+    process.env.WRITES_PAUSED = 'false';
     let active = false;
     const client = {
       get: vi.fn(async () => ({ id: 7, fields: { 'System.State': active ? 'Active' : 'New' } })),
@@ -34,6 +35,7 @@ describe('work-item observation freshness', () => {
     const current = await service.getWorkItem(7);
     expect(current.fields['System.State']).toBe('Active');
     expect(client.get).toHaveBeenCalledTimes(2);
+    delete process.env.WRITES_PAUSED;
   });
 
   it('blocks provider mutation even when an embedded caller bypasses HTTP and scheduler guards', async () => {

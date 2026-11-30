@@ -57,6 +57,26 @@ describe('GetSystemStatusUseCase', () => {
     expect(result.errorMessage).toBeUndefined();
   });
 
+  it('uses the live vault-backed credential when the environment PAT is absent', async () => {
+    delete process.env.AZURE_DEVOPS_PAT;
+    const mockRepo: Partial<WorkItemRepository> = {
+      validateProject: vi.fn(async () => {}),
+      validateWorkItemType: vi.fn(async () => {}),
+    };
+    const useCase = new GetSystemStatusUseCase(
+      mockRepo as WorkItemRepository,
+      mockConfig,
+      undefined,
+      undefined,
+      () => 'vault_token_secret_5678'
+    );
+
+    const result = await useCase.execute();
+    expect(result.connected).toBe(true);
+    expect(result.patConfigured).toBe(true);
+    expect(result.patMasked).toBe('vaul...5678');
+  });
+
   it('reports disconnected when PAT is empty or missing', async () => {
     delete process.env.AZURE_DEVOPS_PAT;
 

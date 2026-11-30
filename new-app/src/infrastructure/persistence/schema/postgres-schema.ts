@@ -146,7 +146,7 @@ export const teamMembers = pgTable(
     role: varchar('role', { length: 100 }).notNull().default('Developer'),
     pod: varchar('pod', { length: 255 }),
     titlePrefix: varchar('title_prefix', { length: 255 }),
-    autoCloseEnabled: integer('auto_close_enabled').notNull().default(1),
+    autoCloseEnabled: integer('auto_close_enabled').notNull().default(0),
     enabled: integer('enabled').notNull().default(1),
     sourceTaskId: integer('source_task_id'),
     githubRepositoriesJson: text('github_repositories_json'),

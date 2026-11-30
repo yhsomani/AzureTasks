@@ -67,11 +67,12 @@ All commands below are declared in [`new-app/package.json`](../new-app/package.j
 
 | Command | Purpose | Scope |
 |---|---|---|
-| `npm test` | Run Vitest | `vitest.config.ts` includes `tests/**/*.test.{ts,tsx}` and excludes `tests/e2e/`. |
-| `npm run test:coverage` | Run Vitest with coverage | Uses the configured V8 coverage provider. |
-| `npm run test:adversarial` | Run adversarial tests | Targets `tests/adversarial/`. |
-| `npm run test:e2e` | Run tiered E2E suite | Invokes `tests/e2e/run-all-e2e.ts` using `tsx`. |
-| `npm run test:playwright` | Run browser tests | `playwright.config.ts` starts the app with `npm start`; build first. |
+| `npm test` | Run the privacy-safe Vitest suite | Uses synthetic/temp state; excludes `tests/e2e/` and the explicit `tests/state/` profile. |
+| `npm run test:coverage` | Run the privacy-safe suite with coverage | Uses the configured V8 coverage provider. |
+| `npm run test:adversarial` | Run adversarial tests | Targets `tests/adversarial/`; still uses fixtures and the isolated app/test settings. |
+| `npm run test:state` | Run operator-state snapshot tests | Explicit opt-in only; may inspect configured local analytics/database state. Do not run in clean CI or without authorization. |
+| `npm run test:e2e` | Run tiered E2E suite | Legacy tier runner; not part of default CI until every tier proves complete fixture isolation. |
+| `npm run test:playwright` | Run isolated browser tests | Builds from reviewed source, starts an acceptance-style server in a temporary CWD/state directory, fixes a dedicated port, and forbids server reuse. |
 | `npm run test:watch` | Start Vitest watch mode | Interactive development command. |
 
 ### Local database and state commands

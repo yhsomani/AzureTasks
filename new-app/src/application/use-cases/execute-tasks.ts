@@ -94,6 +94,11 @@ export class ExecuteTasksUseCase {
       (err as any).statusCode = 410;
       throw err;
     }
+    if (input.confirm !== true) {
+      const err = new Error('CONFIRMATION_REQUIRED: explicit confirmation is required for plan execution.');
+      (err as any).statusCode = 400;
+      throw err;
+    }
 
     // 3. Acquire distributed lock
     const lockResource = `workops:lock:execute:${tokenHash}`;
@@ -161,6 +166,15 @@ export class ExecuteTasksUseCase {
             tenantLifecycleMapping: this.config.tenantLifecycleMapping ?? this.config.lifecycleMapping ?? this.config.tenantMappings?.lifecycle,
           });
           preparedItems.push({ item, sourceTask, sourcePerson, fieldOps });
+        }
+      }
+
+      if (!input.dryRun) {
+        const claimed = await this.planTokenRepo.claimExecution(tokenHash, Date.now());
+        if (!claimed) {
+          const err = new Error('PLAN_ALREADY_EXECUTED: Plan token has already been claimed or expired.');
+          (err as any).statusCode = 409;
+          throw err;
         }
       }
 
@@ -251,9 +265,6 @@ export class ExecuteTasksUseCase {
         });
         metricsRegistry.incrementTasksCreated(1);
       }
-
-      // 5. Atomically mark token as executed
-      await this.planTokenRepo.markExecuted(tokenHash);
 
       const summary: PersonExecutionSummary[] = Array.from(personSummaryMap.entries()).map(
         ([personKey, data]) => ({

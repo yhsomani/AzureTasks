@@ -203,6 +203,34 @@ describe('Milestone 3 — Feature 16 & 17: Pluggable Relational Persistence & Sc
     expect(updated?.isExecuted).toBe(true);
   });
 
+  it('atomically claims an unexpired plan token only once', async () => {
+    const tokenRepo = new RelationalPlanTokenRepository(db);
+    const tokenHash = crypto.createHash('sha256').update('single-claim-token').digest('hex');
+    await tokenRepo.saveToken({
+      tokenHash,
+      planToken: 'pln_single_claim',
+      expiresAt: Date.now() + 60_000,
+      isExecuted: false,
+      snapshotJson: JSON.stringify({ items: [] }),
+      operatorEmail: 'lead@workops.test',
+    });
+
+    const claims = await Promise.all([
+      tokenRepo.claimExecution(tokenHash, Date.now()),
+      tokenRepo.claimExecution(tokenHash, Date.now()),
+    ]);
+    expect(claims.filter(Boolean)).toHaveLength(1);
+    await tokenRepo.saveToken({
+      tokenHash,
+      planToken: 'pln_single_claim',
+      expiresAt: Date.now() + 60_000,
+      isExecuted: false,
+      snapshotJson: JSON.stringify({ items: [] }),
+      operatorEmail: 'lead@workops.test',
+    });
+    expect((await tokenRepo.getTokenByHash(tokenHash))?.isExecuted).toBe(true);
+  });
+
   it('round-trips canonical identity aliases into runtime person configuration', async () => {
     const { RelationalConfigRepository } = await import('../../src/infrastructure/config/relational-config-repo.js');
     const repo = new RelationalConfigRepository(db);

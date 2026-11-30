@@ -221,6 +221,7 @@ describe('Feature #36: Production Observability & Prometheus Telemetry', () => {
         snapshotJson: JSON.stringify(snapshot),
         operatorEmail: 'lead@workops.test',
       }),
+      claimExecution: vi.fn().mockResolvedValue(true),
       markExecuted: vi.fn().mockResolvedValue(undefined),
     } as unknown as IPlanTokenRepository;
 

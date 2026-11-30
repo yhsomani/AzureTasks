@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
 import type { Database as BetterSqliteDatabase } from 'better-sqlite3';
 import { drizzle as drizzleSqlite } from 'drizzle-orm/better-sqlite3';
@@ -16,6 +17,14 @@ export interface DatabaseConfig {
   engine?: DatabaseEngine;
   url?: string;
   sqlitePath?: string;
+}
+
+const installationRoot = path.resolve(fileURLToPath(new URL('../../..', import.meta.url)));
+
+export function resolveOperationalDatabasePath(explicitPath?: string): string {
+  if (explicitPath === ':memory:') return explicitPath;
+  if (explicitPath) return path.resolve(explicitPath);
+  return path.join(installationRoot, 'data', 'workops.db');
 }
 
 export type WorkOpsDb =
@@ -118,7 +127,7 @@ export const SQLITE_DDL = `
     role TEXT NOT NULL DEFAULT 'Developer',
     pod TEXT,
     title_prefix TEXT,
-    auto_close_enabled INTEGER NOT NULL DEFAULT 1,
+    auto_close_enabled INTEGER NOT NULL DEFAULT 0,
     enabled INTEGER NOT NULL DEFAULT 1,
     source_task_id INTEGER,
     github_repositories_json TEXT,
@@ -360,7 +369,7 @@ export const POSTGRES_DDL = `
     role VARCHAR(100) NOT NULL DEFAULT 'Developer',
     pod VARCHAR(255),
     title_prefix VARCHAR(255),
-    auto_close_enabled INTEGER NOT NULL DEFAULT 1,
+    auto_close_enabled INTEGER NOT NULL DEFAULT 0,
     enabled INTEGER NOT NULL DEFAULT 1,
     source_task_id INTEGER,
     github_repositories_json TEXT,
@@ -605,6 +614,15 @@ export function createDatabase(config: DatabaseConfig = {}): WorkOpsDb {
     throw new Error('Database is disabled by DB_DISABLED environment variable');
   }
 
+  const testComposition = process.env.NODE_ENV === 'test';
+  if (!testComposition && process.env.SQLITE_PATH) {
+    throw new Error('SQLITE_PATH is test-only; the local release uses its installation-anchored workops.db.');
+  }
+  if (!testComposition && (process.env.DATABASE_URL || process.env.DB_ENGINE || process.env.DATABASE_ENGINE ||
+    config.engine === 'postgres' || config.url?.startsWith('postgres'))) {
+    throw new Error('PostgreSQL is disabled for the approved local profile; alternate database URLs are not allowed.');
+  }
+
   const rawEngine = (config.engine || process.env.DB_ENGINE || process.env.DATABASE_ENGINE)?.toLowerCase();
   const envEngine: DatabaseEngine | undefined =
     rawEngine === 'postgres' || rawEngine === 'postgresql'
@@ -641,15 +659,18 @@ export function createDatabase(config: DatabaseConfig = {}): WorkOpsDb {
   }
 
   // SQLite engine
-  let sqlitePath = config.sqlitePath || process.env.SQLITE_PATH;
-  if (!sqlitePath && dbUrl?.startsWith('sqlite:')) {
-    sqlitePath = dbUrl.slice('sqlite:'.length);
-  }
-  if (!sqlitePath) {
-    sqlitePath = path.resolve(process.cwd(), 'data', 'workops.db');
-  }
+  const explicitSqlitePath = config.sqlitePath || process.env.SQLITE_PATH ||
+    (dbUrl?.startsWith('sqlite:') ? dbUrl.slice('sqlite:'.length) : undefined);
+  const sqlitePath = resolveOperationalDatabasePath(explicitSqlitePath);
 
   if (sqlitePath !== ':memory:') {
+    const databaseExists = fs.existsSync(sqlitePath);
+    const hasSidecarOnly = !databaseExists &&
+      (fs.existsSync(`${sqlitePath}-wal`) || fs.existsSync(`${sqlitePath}-shm`));
+    if (hasSidecarOnly) {
+      throw new Error(`Sidecar-only database state detected for ${sqlitePath}; preserve it for recovery.`);
+    }
+
     const dir = path.dirname(sqlitePath);
     if (!fs.existsSync(dir)) {
       fs.mkdirSync(dir, { recursive: true });

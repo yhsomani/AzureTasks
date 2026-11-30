@@ -286,6 +286,7 @@ describe('Tier 5 Adversarial Hardening: Domain, Application & Relational Persist
       // First execution succeeds
       const result1 = await useCase.execute({
         planToken: tokenInfo.planToken,
+        confirm: true,
         operatorEmail: 'lead@workops.test',
       });
       expect(result1.success).toBe(true);
@@ -299,6 +300,7 @@ describe('Tier 5 Adversarial Hardening: Domain, Application & Relational Persist
       await expect(
         useCase.execute({
           planToken: tokenInfo.planToken,
+          confirm: true,
           operatorEmail: 'lead@workops.test',
         })
       ).rejects.toThrow(/PLAN_ALREADY_EXECUTED/);
@@ -307,6 +309,7 @@ describe('Tier 5 Adversarial Hardening: Domain, Application & Relational Persist
       await expect(
         useCase.execute({
           planToken: tokenInfo.planToken,
+          confirm: true,
           operatorEmail: 'lead@workops.test',
         })
       ).rejects.toThrow(/PLAN_ALREADY_EXECUTED/);
@@ -410,7 +413,7 @@ describe('Tier 5 Adversarial Hardening: Domain, Application & Relational Persist
         appConfig
       );
 
-      const result = await useCase.execute({ planToken: tokenInfo.planToken });
+      const result = await useCase.execute({ planToken: tokenInfo.planToken, confirm: true });
       expect(result.success).toBe(true);
       expect(result.createdTasksCount).toBe(0);
       expect(result.summary).toEqual([]);
@@ -451,6 +454,7 @@ describe('Tier 5 Adversarial Hardening: Domain, Application & Relational Persist
       const parallelPromises = Array.from({ length: 10 }).map((_, index) =>
         useCase.execute({
           planToken: tokenInfo.planToken,
+          confirm: true,
           operatorEmail: `operator_${index}@workops.test`,
         })
       );

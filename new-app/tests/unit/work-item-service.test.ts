@@ -1,6 +1,14 @@
-import { describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AzureWorkItemService } from '../../src/infrastructure/azure/work-item-service';
 import { addDays, formatTitleDate } from '../../src/domain/value-objects/date-window';
+
+beforeEach(() => {
+  process.env.WRITES_PAUSED = 'false';
+});
+
+afterEach(() => {
+  delete process.env.WRITES_PAUSED;
+});
 
 /** Minimal Azure client fake: echoes the batch items regardless of the query. */
 class FakeClient {

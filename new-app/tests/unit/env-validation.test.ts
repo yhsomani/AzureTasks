@@ -23,17 +23,29 @@ describe('environment validation in automated tests', () => {
   });
 
   it('recognizes and enforces the global write pause', async () => {
-    const { isWritePaused, assertWriteAllowed } = await import(
+    const { isWritePaused, assertWriteAllowed, assertLegacyCliWriteBlocked } = await import(
       '../../src/presentation/api/env-validation.js'
     );
 
     delete process.env.WRITES_PAUSED;
+    expect(isWritePaused()).toBe(true);
+    expect(() => assertWriteAllowed('test')).toThrow(/write operations are paused/i);
+
+    process.env.WRITES_PAUSED = 'false';
     expect(isWritePaused()).toBe(false);
     expect(() => assertWriteAllowed('test')).not.toThrow();
 
     process.env.WRITES_PAUSED = 'true';
     expect(isWritePaused()).toBe(true);
     expect(() => assertWriteAllowed('live task creation')).toThrow(/write operations are paused/i);
+
+    expect(() => assertLegacyCliWriteBlocked('run', false)).toThrow(/PLAN_REQUIRED/);
+    expect(() => assertLegacyCliWriteBlocked('close-today', false)).toThrow(/PLAN_REQUIRED/);
+    expect(() => assertLegacyCliWriteBlocked('repair', false)).toThrow(/PLAN_REQUIRED/);
+    expect(() => assertLegacyCliWriteBlocked('repair', true)).toThrow(/PLAN_REQUIRED/);
+    expect(() => assertLegacyCliWriteBlocked('daemon', false)).toThrow(/PLAN_REQUIRED/);
+    expect(() => assertLegacyCliWriteBlocked('plan', true)).not.toThrow();
+    expect(() => assertLegacyCliWriteBlocked('run', true)).not.toThrow();
     delete process.env.WRITES_PAUSED;
   });
 

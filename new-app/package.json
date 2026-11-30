@@ -12,6 +12,7 @@
     "typecheck:tests": "tsc -p tsconfig.test.json --noEmit",
     "test": "vitest run",
     "test:adversarial": "vitest run tests/adversarial",
+    "test:state": "vitest run --config vitest.state.config.ts",
     "test:e2e": "npx tsx tests/e2e/run-all-e2e.ts",
     "test:playwright": "playwright test",
     "test:watch": "vitest",

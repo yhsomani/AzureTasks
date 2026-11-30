@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as http from 'node:http';
@@ -7,6 +7,7 @@ import { AppServer } from '../../src/presentation/api/server';
 import { ApiDependencies } from '../../src/presentation/api/routes';
 import { buildApp } from '../../src/container';
 
+beforeEach(() => vi.stubEnv('WRITES_PAUSED', 'false'));
 afterEach(() => vi.unstubAllEnvs());
 
 describe('Production web server access controls', () => {
@@ -98,12 +99,13 @@ describe('Production web server access controls', () => {
         headers: { Authorization: auth('admin', 'operator-test-secret'), 'Content-Type': 'application/json' },
         body: JSON.stringify({ confirm: true, all: true }),
       });
-      expect(accepted.status).toBe(200);
+      expect(accepted.status).toBe(409);
+      expect(((await accepted.json()) as any).error.code).toBe('PLAN_REQUIRED');
       const operatorSession = await fetch(`${target}/api/session`, {
         headers: { Authorization: auth('admin', 'operator-test-secret') },
       });
       expect(((await operatorSession.json()) as any).data.role).toBe('operator');
-      expect(triggerRunNow).toHaveBeenCalledOnce();
+      expect(triggerRunNow).not.toHaveBeenCalled();
       const unauthenticated = await fetch(`${target}/api/status`);
       expect(unauthenticated.status).toBe(401);
     } finally {
@@ -174,13 +176,13 @@ describe('Production web server access controls', () => {
         headers: { Authorization: authorization, Origin: 'https://tasks.example.invalid', 'Content-Type': 'application/json' },
         body: JSON.stringify({ confirm: true, all: true }),
       });
-      expect(accepted.status).toBe(200);
+      expect(accepted.status).toBe(409);
       const rejected = await fetch(destination, {
         method: 'POST',
         headers: { Authorization: authorization, Origin: 'https://tasks.example.invalid.attacker.invalid' },
       });
       expect(rejected.status).toBe(403);
-      expect(triggerRunNow).toHaveBeenCalledTimes(1);
+      expect(triggerRunNow).not.toHaveBeenCalled();
     } finally {
       await server.stop();
     }
@@ -262,14 +264,14 @@ describe('Production web server access controls', () => {
       expect(foreignSibling.status).toBe(403);
       expect(triggerRunNow).not.toHaveBeenCalled();
       const permittedSameOrigin = await invoke({ 'Sec-Fetch-Site': 'same-origin' });
-      expect(permittedSameOrigin.status).toBe(200);
+      expect(permittedSameOrigin.status).toBe(409);
       const permittedCli = await invoke({});
-      expect(permittedCli.status).toBe(200);
+      expect(permittedCli.status).toBe(409);
       const permittedExplicitOrigin = await invoke({
         'Sec-Fetch-Site': 'same-origin', Origin: 'https://tasks.example.invalid',
       });
-      expect(permittedExplicitOrigin.status).toBe(200);
-      expect(triggerRunNow).toHaveBeenCalledTimes(3);
+      expect(permittedExplicitOrigin.status).toBe(409);
+      expect(triggerRunNow).not.toHaveBeenCalled();
     } finally {
       await server.stop();
     }
@@ -318,6 +320,9 @@ describe('F1 security hardening regressions', () => {
       vi.stubEnv('NODE_ENV', envCase.NODE_ENV);
       vi.stubEnv('ENABLE_MOCK_AUTH', envCase.ENABLE_MOCK_AUTH);
       vi.stubEnv('API_AUTH_TOKEN', '');
+      vi.stubEnv('API_AUTH_USER', '');
+      vi.stubEnv('API_VIEWER_TOKEN', '');
+      vi.stubEnv('API_VIEWER_USER', '');
       const deps = {
         getStatus: { execute: async () => ({ connected: true }) },
         config: { getConfig: async () => ({ timezone: 'UTC', people: [] }) },

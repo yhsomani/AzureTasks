@@ -380,6 +380,7 @@ export interface PlanTokenRecord {
 export interface IPlanTokenRepository {
   saveToken(record: PlanTokenRecord): Promise<void>;
   getTokenByHash(tokenHash: string): Promise<PlanTokenRecord | null>;
+  claimExecution(tokenHash: string, now: number): Promise<boolean>;
   markExecuted(tokenHash: string): Promise<boolean>;
 }
 

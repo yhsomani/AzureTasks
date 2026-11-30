@@ -121,7 +121,7 @@ export const teamMembers = sqliteTable(
     role: text('role').notNull().default('Developer'),
     pod: text('pod'),
     titlePrefix: text('title_prefix'),
-    autoCloseEnabled: integer('auto_close_enabled').notNull().default(1),
+    autoCloseEnabled: integer('auto_close_enabled').notNull().default(0),
     enabled: integer('enabled').notNull().default(1),
     sourceTaskId: integer('source_task_id'),
     githubRepositoriesJson: text('github_repositories_json'),

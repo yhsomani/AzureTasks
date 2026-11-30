@@ -8,8 +8,7 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: [['html', { outputFolder: 'playwright-report' }]],
   use: {
-    baseURL: process.env.PLAYWRIGHT_BASE_URL || 'http://127.0.0.1:3000',
-    extraHTTPHeaders: process.env.CI ? { 'x-mock-role': 'Admin' } : undefined,
+    baseURL: 'http://127.0.0.1:41731',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
@@ -43,9 +42,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'NODE_ENV=test ENABLE_MOCK_AUTH=true GITHUB_OFFLINE=true ENABLE_RATE_LIMIT_IN_TEST=false GITHUB_TOKEN= GH_PAT= AZURE_DEVOPS_PAT= npm start',
-    url: 'http://127.0.0.1:3000/api/health',
-    reuseExistingServer: !process.env.CI,
-    timeout: 30000,
+    command: 'npm run build && ./node_modules/.bin/tsx tests/e2e/harness/isolated-playwright-server.ts',
+    url: 'http://127.0.0.1:41731/api/health',
+    reuseExistingServer: false,
+    timeout: 120_000,
   },
 });

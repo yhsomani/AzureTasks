@@ -7,7 +7,7 @@ export class RelationalPlanTokenRepository implements IPlanTokenRepository {
   async saveToken(record: PlanTokenRecord): Promise<void> {
     if (this.db.engine === 'sqlite') {
       const stmt = this.db.sqlite.prepare(`
-        INSERT OR REPLACE INTO plan_tokens (
+        INSERT OR IGNORE INTO plan_tokens (
           token_hash, plan_token, expires_at, is_executed, snapshot_json, operator_email
         ) VALUES (?, ?, ?, ?, ?, ?)
       `);
@@ -25,12 +25,7 @@ export class RelationalPlanTokenRepository implements IPlanTokenRepository {
         INSERT INTO plan_tokens (
           token_hash, plan_token, expires_at, is_executed, snapshot_json, operator_email
         ) VALUES ($1, $2, $3, $4, $5, $6)
-        ON CONFLICT (token_hash) DO UPDATE SET
-          plan_token = EXCLUDED.plan_token,
-          expires_at = EXCLUDED.expires_at,
-          is_executed = EXCLUDED.is_executed,
-          snapshot_json = EXCLUDED.snapshot_json,
-          operator_email = EXCLUDED.operator_email
+        ON CONFLICT (token_hash) DO NOTHING
       `,
         [
           record.tokenHash,
@@ -77,6 +72,28 @@ export class RelationalPlanTokenRepository implements IPlanTokenRepository {
         createdAt: row.created_at?.toISOString?.() ?? row.created_at,
       };
     }
+  }
+
+  async claimExecution(tokenHash: string, now: number): Promise<boolean> {
+    const claimedAt = new Date(now).toISOString();
+    if (this.db.engine === 'sqlite') {
+      const result = this.db.sqlite
+        .prepare(`
+          UPDATE plan_tokens
+          SET is_executed = 1, executed_at = ?
+          WHERE token_hash = ? AND is_executed = 0 AND expires_at >= ?
+        `)
+        .run(claimedAt, tokenHash, now);
+      return result.changes === 1;
+    }
+
+    const result = await this.db.pool.query(
+      `UPDATE plan_tokens
+       SET is_executed = 1, executed_at = $2
+       WHERE token_hash = $1 AND is_executed = 0 AND expires_at >= $3`,
+      [tokenHash, claimedAt, now]
+    );
+    return (result.rowCount ?? 0) === 1;
   }
 
   async markExecuted(tokenHash: string): Promise<boolean> {

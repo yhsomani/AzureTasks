@@ -148,14 +148,24 @@ export function createAutoClosureRouter(deps: AutoClosureRouteDependencies): Rou
     try {
       if (!checkAdminAuth(req, res)) return;
 
+      const { asOf, personKeys, dryRun } = req.body || {};
+      if (!dryRun) {
+        return res.status(409).json({
+          error: {
+            code: 'PLAN_REQUIRED',
+            message: 'Automated closure writes require a server-owned immutable plan token.',
+            fieldErrors: [],
+            retry: 'plan',
+          },
+        });
+      }
+
       if (!deps.closeDailyTasks) {
         return res.status(503).json({
           success: false,
           error: 'EOD task closure service is not configured',
         });
       }
-
-      const { asOf, personKeys, dryRun } = req.body || {};
       const operatorEmail = getUser(req);
 
       logger.info(`Automated auto-closure triggered by ${operatorEmail} (asOf=${asOf || 'today'}, dryRun=${Boolean(dryRun)})`);

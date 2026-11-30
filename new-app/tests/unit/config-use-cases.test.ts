@@ -132,6 +132,25 @@ describe('ConfigUseCases', () => {
     });
   });
 
+  it('stores rotated provider credentials in the vault without persisting raw values', async () => {
+    const token = 'ghp_critical-secret-only-in-memory-5678';
+    const stored: Array<[string, string]> = [];
+    const rotations: Array<[string, string]> = [];
+    const vault = { setSecret: async (name: string, value: string) => { stored.push([name, value]); } };
+    const useCasesWithVault = new ConfigUseCases(fakeRepo(), { ...config }, {
+      secretManager: vault,
+      onCredentialChange: (provider, value) => rotations.push([provider, value]),
+    });
+
+    const saved = await useCasesWithVault.saveSettings({ githubToken: token, githubOrg: 'Example' });
+
+    expect(stored).toEqual([['GITHUB_TOKEN', token]]);
+    expect(rotations).toEqual([['github', token]]);
+    expect(lastSavedSettings).toEqual({ githubOrg: 'Example' });
+    expect(saved.config.githubToken).not.toBe(token);
+    expect(JSON.stringify(saved)).not.toContain('critical-secret-only-in-memory');
+  });
+
   it('never returns a raw GitHub token after saving settings', async () => {
     const token = 'ghp_critical-secret-only-in-memory-5678';
     const saved = await useCases.saveSettings({ githubToken: token, githubOrg: 'Example' });

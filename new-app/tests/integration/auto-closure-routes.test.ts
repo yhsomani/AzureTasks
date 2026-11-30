@@ -146,6 +146,7 @@ describe('Auto-Closure API Routes Integration Tests', () => {
   let auditRepo: FakeAutoClosureAuditRepo;
 
   beforeAll(async () => {
+    process.env.WRITES_PAUSED = 'false';
     configRepo = new FakeAutoClosureConfigRepo();
     auditRepo = new FakeAutoClosureAuditRepo();
     const deps = makeDeps({
@@ -160,7 +161,19 @@ describe('Auto-Closure API Routes Integration Tests', () => {
   });
 
   afterAll(async () => {
+    delete process.env.WRITES_PAUSED;
     await server.stop();
+  });
+
+  it('requires a stored plan for automated closure writes', async () => {
+    const res = await fetch(`${baseUrl}/api/auto-closure/run`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ asOf: '2026-10-15', personKeys: ['dev-1'], dryRun: false }),
+    });
+
+    expect(res.status).toBe(409);
+    expect((await res.json() as { error: { code: string } }).error.code).toBe('PLAN_REQUIRED');
   });
 
   it('GET /api/auto-closure/config returns current configuration', async () => {

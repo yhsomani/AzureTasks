@@ -31,12 +31,19 @@ const DUMMY_PATTERNS = [
 ];
 
 export function isWritePaused(): boolean {
-  return process.env.WRITES_PAUSED?.trim().toLowerCase() === 'true';
+  return process.env.WRITES_PAUSED?.trim().toLowerCase() !== 'false';
 }
 
 export function assertWriteAllowed(operation: string): void {
   if (isWritePaused()) {
     throw new Error(`Write operations are paused; ${operation} was not allowed.`);
+  }
+}
+
+export function assertLegacyCliWriteBlocked(command: string, readOnly = false): void {
+  const alwaysBlocked = command === 'repair' || command === 'daemon';
+  if (alwaysBlocked || (!readOnly && ['run', 'close-today'].includes(command))) {
+    throw new Error(`PLAN_REQUIRED: the ${command} command must submit a server-owned immutable plan.`);
   }
 }
 

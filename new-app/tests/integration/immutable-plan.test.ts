@@ -191,6 +191,27 @@ describe('Milestone 3 — Features 19 & 20: Immutable Plan Generation and Execut
     expect(entries[0].operatorEmail).toBe('lead@workops.test');
   });
 
+  it('requires explicit confirmation before claiming or executing a plan', async () => {
+    const snapshot = { items: [] };
+    const tokenInfo = generatePlanToken(snapshot);
+    await planTokenRepo.saveToken({
+      tokenHash: tokenInfo.tokenHash,
+      planToken: tokenInfo.planToken,
+      expiresAt: tokenInfo.expiresAt,
+      isExecuted: false,
+      snapshotJson: JSON.stringify(snapshot),
+      operatorEmail: 'lead@workops.test',
+    });
+    const useCase = new ExecuteTasksUseCase(mockWorkItemRepo, journalRepo, planTokenRepo, lockManager, appConfig);
+
+    await expect(useCase.execute({ planToken: tokenInfo.planToken })).rejects.toMatchObject({
+      message: expect.stringContaining('CONFIRMATION_REQUIRED'),
+      statusCode: 400,
+    });
+    expect((await planTokenRepo.getTokenByHash(tokenInfo.tokenHash))?.isExecuted).toBe(false);
+    expect(mockWorkItemRepo.createWorkItemWithReconciliation).not.toHaveBeenCalled();
+  });
+
   it('ExecuteTasksUseCase rejects expired token with HTTP 410 (PLAN_EXPIRED)', async () => {
     const snapshot = { items: [] };
     // Create token expired in the past
@@ -317,13 +338,19 @@ describe('Milestone 3 — Features 19 & 20: Immutable Plan Generation and Execut
       const execData: any = await execRes.json();
       expect(execData.success).toBe(true);
 
-      // 3. Re-execution (Replay attack prevention) -> HTTP 409 Conflict
+      // 3. A dry run does not claim the plan; the first confirmed write does.
+      const liveRes = await fetch(`${baseUrl}/api/tasks/execute`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ planToken: planData.planToken, confirm: true }),
+      });
+      expect(liveRes.status).toBe(200);
+
       const replayRes = await fetch(`${baseUrl}/api/tasks/execute`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ planToken: planData.planToken, confirm: true }),
       });
-
       expect(replayRes.status).toBe(409);
       const replayData: any = await replayRes.json();
       expect(replayData.error).toContain('PLAN_ALREADY_EXECUTED');
@@ -370,7 +397,7 @@ describe('Milestone 3 — Features 19 & 20: Immutable Plan Generation and Execut
     });
 
     const useCase = new ExecuteTasksUseCase(mockWorkItemRepo, journalRepo, planTokenRepo, lockManager, appConfig);
-    await expect(useCase.execute({ planToken: tokenInfo.planToken }))
+    await expect(useCase.execute({ planToken: tokenInfo.planToken, confirm: true }))
       .rejects.toThrow(/CREATE_MEMBER_DISABLED/);
     expect(mockWorkItemRepo.createWorkItemWithReconciliation).not.toHaveBeenCalled();
     expect(await journalRepo.getEntries()).toEqual([]);
@@ -407,8 +434,8 @@ describe('Milestone 3 — Features 19 & 20: Immutable Plan Generation and Execut
     mockWorkItemRepo.createWorkItemWithReconciliation.mockRejectedValueOnce(new Error('upstream unavailable'));
 
     const useCase = new ExecuteTasksUseCase(mockWorkItemRepo, journalRepo, planTokenRepo, lockManager, appConfig);
-    await expect(useCase.execute({ planToken: tokenInfo.planToken })).rejects.toThrow(/upstream unavailable/);
+    await expect(useCase.execute({ planToken: tokenInfo.planToken, confirm: true })).rejects.toThrow(/upstream unavailable/);
     expect(await journalRepo.getEntries()).toEqual([]);
-    expect((await planTokenRepo.getTokenByHash(tokenInfo.tokenHash))?.isExecuted).toBe(false);
+    expect((await planTokenRepo.getTokenByHash(tokenInfo.tokenHash))?.isExecuted).toBe(true);
   });
 });

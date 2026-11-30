@@ -9,7 +9,11 @@ import { buildApp } from './container.js';
 import { logger } from './infrastructure/logging/logger.js';
 import { AppServer } from './presentation/api/server.js';
 import { assertTlsSafety } from './infrastructure/security/tls-safety.js';
-import { assertWriteAllowed, loadLocalEnvironment } from './presentation/api/env-validation.js';
+import {
+  assertLegacyCliWriteBlocked,
+  assertWriteAllowed,
+  loadLocalEnvironment,
+} from './presentation/api/env-validation.js';
 
 loadLocalEnvironment();
 
@@ -154,6 +158,7 @@ async function main(): Promise<void> {
     return;
   }
 
+  assertLegacyCliWriteBlocked(opts.command, opts.command === 'plan' || opts.dryRun === true);
   logger.setVerbose(!!opts.verbose);
 
   const autoStartScheduler = opts.command === 'serve' || opts.command === 'daemon';

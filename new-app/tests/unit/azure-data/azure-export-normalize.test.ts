@@ -233,27 +233,67 @@ describe('Milestone 3: Azure Export, Identity Unnesting & Reliable Sync', () => 
       verifyDb.close();
     });
 
-    it('verifies all 13 identities in azure-data.db have non-null fields', () => {
-      const dbPath = path.resolve(process.cwd(), 'azure-data.db');
-      if (!fs.existsSync(dbPath)) return;
-
-      const db = new DatabaseSync(dbPath, { readOnly: true });
-      const identities = db.prepare('SELECT * FROM identities').all() as any[];
-      expect(identities.length).toBe(13);
-
-      for (const id of identities) {
-        expect(id.identity_id).toBeTruthy();
-        expect(id.display_name).not.toBeNull();
-        expect(id.display_name.trim().length).toBeGreaterThan(0);
-        expect(id.unique_name).not.toBeNull();
-        expect(id.unique_name.trim().length).toBeGreaterThan(0);
-        expect(id.email).not.toBeNull();
-        expect(id.email.trim().length).toBeGreaterThan(0);
-        expect(id.subject_descriptor).not.toBeNull();
-        expect(id.subject_descriptor.trim().length).toBeGreaterThan(0);
-        expect(id.is_active).toBe(1);
-      }
+    it('normalizes every synthetic identity without nullable identity fields', () => {
+      const dbPath = path.join(tempDir, 'identity-completeness.db');
+      const db = new DatabaseSync(dbPath);
+      db.exec(`
+        CREATE TABLE export_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE exports (run_id TEXT PRIMARY KEY, started_at TEXT NOT NULL);
+        CREATE TABLE datasets (
+          scope TEXT PRIMARY KEY, project_name TEXT NOT NULL, record_count INTEGER NOT NULL DEFAULT 0,
+          payload TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+      `);
+      const now = new Date().toISOString();
+      db.prepare('INSERT INTO datasets VALUES (?, ?, ?, ?, ?)').run(
+        'project.TestProject.details',
+        'TestProject',
+        1,
+        JSON.stringify({ id: 'test-project-id', name: 'TestProject' }),
+        now
+      );
+      db.prepare('INSERT INTO datasets VALUES (?, ?, ?, ?, ?)').run(
+        'project.TestProject.teams',
+        'TestProject',
+        1,
+        JSON.stringify({ value: [{ id: 'platform-team', name: 'Platform' }] }),
+        now
+      );
+      db.prepare('INSERT INTO datasets VALUES (?, ?, ?, ?, ?)').run(
+        'project.TestProject.team.platform-team.members',
+        'TestProject',
+        2,
+        JSON.stringify({
+          value: [
+            { id: 'identity-1', displayName: 'One', uniqueName: 'one@workops.test', descriptor: 'aad.one' },
+            { identity: { id: 'identity-2', displayName: 'Two', uniqueName: 'two@workops.test', descriptor: 'aad.two' } },
+          ],
+        }),
+        now
+      );
       db.close();
+
+      normalizeDatabase(dbPath);
+      const verifyDb = new DatabaseSync(dbPath, { readOnly: true });
+      const identities = verifyDb.prepare('SELECT * FROM identities ORDER BY identity_id').all() as Array<{
+        identity_id: string;
+        display_name: string;
+        unique_name: string;
+        email: string;
+        subject_descriptor: string;
+        is_active: number;
+      }>;
+
+      expect(identities).toHaveLength(2);
+      for (const identity of identities) {
+        expect(identity.identity_id).toBeTruthy();
+        expect(identity.display_name).toBeTruthy();
+        expect(identity.unique_name).toBeTruthy();
+        expect(identity.email).toBeTruthy();
+        expect(identity.subject_descriptor).toBeTruthy();
+        expect(identity.is_active).toBe(1);
+      }
+      verifyDb.close();
     });
 
     it('preserves multi-team memberships for users who belong to 2+ teams', () => {
@@ -401,40 +441,40 @@ describe('Milestone 3: Azure Export, Identity Unnesting & Reliable Sync', () => 
   });
 
   describe('Feature 8: Multi-Project Telemetry & Sync Bridge', () => {
-    it('authoritatively bridges 3in1_Agile_Projects and 3_in_1_AppFrontEnd_Tasks with distinct roles', () => {
-      const dbPath = path.resolve(process.cwd(), 'azure-data.db');
-      if (!fs.existsSync(dbPath)) return;
-
-      const db = new DatabaseSync(dbPath, { readOnly: true });
-      const projects = db.prepare('SELECT project_id, name FROM azure_projects ORDER BY name').all() as any[];
-      expect(projects).toHaveLength(2);
-
-      const appFrontEnd = projects.find(p => p.name === '3_in_1_AppFrontEnd_Tasks');
-      const agileProjects = projects.find(p => p.name === '3in1_Agile_Projects');
-
-      expect(appFrontEnd).toBeDefined();
-      expect(agileProjects).toBeDefined();
-
-      // Check teams allocation: Agile projects owns organizational PODs (230 teams)
-      const agileTeams = db.prepare('SELECT COUNT(*) as c FROM azure_teams WHERE project_id = ?').get(agileProjects.project_id) as { c: number };
-      expect(agileTeams.c).toBe(230);
-
-      // AppFrontEnd owns CI/CD pipelines and builds
-      const appBuilds = db.prepare('SELECT COUNT(*) as c FROM builds WHERE project_id = ?').get(appFrontEnd.project_id) as { c: number };
-      expect(appBuilds.c).toBeGreaterThan(50000);
-
-      const appPipelines = db.prepare('SELECT COUNT(*) as c FROM pipelines WHERE project_id = ?').get(appFrontEnd.project_id) as { c: number };
-      expect(appPipelines.c).toBeGreaterThan(200);
-
-      const appReleases = db.prepare('SELECT COUNT(*) as c FROM releases WHERE project_id = ?').get(appFrontEnd.project_id) as { c: number };
-      expect(appReleases.c).toBeGreaterThan(9000);
-
-      // Verify v_project_overview summarizes both projects cleanly
-      const overview = db.prepare('SELECT * FROM v_project_overview ORDER BY name').all() as any[];
-      expect(overview).toHaveLength(2);
-      expect(overview.map(o => o.name)).toEqual(['3_in_1_AppFrontEnd_Tasks', '3in1_Agile_Projects']);
-
+    it('normalizes distinct synthetic projects without relying on a local export database', () => {
+      const dbPath = path.join(tempDir, 'multi-project.db');
+      const db = new DatabaseSync(dbPath);
+      db.exec(`
+        CREATE TABLE export_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE exports (run_id TEXT PRIMARY KEY, started_at TEXT NOT NULL);
+        CREATE TABLE datasets (
+          scope TEXT PRIMARY KEY, project_name TEXT NOT NULL, record_count INTEGER NOT NULL DEFAULT 0,
+          payload TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+      `);
+      const projects = [
+        { id: 'project-delivery', name: 'DeliveryProject' },
+        { id: 'project-planning', name: 'PlanningProject' },
+      ];
+      for (const project of projects) {
+        db.prepare('INSERT INTO datasets VALUES (?, ?, ?, ?, ?)').run(
+          `project.${project.name}.details`,
+          project.name,
+          1,
+          JSON.stringify(project),
+          new Date().toISOString()
+        );
+      }
       db.close();
+
+      normalizeDatabase(dbPath);
+      const verifyDb = new DatabaseSync(dbPath, { readOnly: true });
+      const normalized = verifyDb.prepare('SELECT project_id, name FROM azure_projects ORDER BY name').all();
+      expect(normalized).toEqual([
+        { project_id: 'project-delivery', name: 'DeliveryProject' },
+        { project_id: 'project-planning', name: 'PlanningProject' },
+      ]);
+      verifyDb.close();
     });
 
     it('SqliteExportWriter executes atomic staging swap and cleans up on abort', () => {

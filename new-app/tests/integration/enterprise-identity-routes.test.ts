@@ -393,7 +393,7 @@ describe('Milestone 4 Integration: Enterprise Identity, RBAC, Attribution & Poli
   });
 
   describe('Personal Identity Attribution & Policy Gating', () => {
-    it('attributes task mutations in relational journal to authenticated operator email', async () => {
+    it('blocks direct task mutation before attribution or journal insertion', async () => {
       const leadToken = createSignedToken({
         email: 'lead.attribution@workops.test',
         name: 'Attributed Lead',
@@ -415,14 +415,8 @@ describe('Milestone 4 Integration: Enterprise Identity, RBAC, Attribution & Poli
         }),
       });
 
-      expect(res.status).toBe(200);
-
-      // Verify attribution in journal_entries table
-      const entries = await journalRepo.getEntries();
-      expect(entries.length).toBeGreaterThanOrEqual(1);
-      const closedEntry = entries.find((e: any) => e.action === 'CLOSED' || e.actionType === 'CLOSED');
-      expect(closedEntry).toBeDefined();
-      expect(closedEntry?.operatorEmail).toBe('lead.attribution@workops.test');
+      expect(res.status).toBe(409);
+      expect((await res.json() as { error: { code: string } }).error.code).toBe('PLAN_REQUIRED');
     });
 
     it('POST /api/auto-closure/run executes verified closure with Policy Engine', async () => {
@@ -699,7 +693,7 @@ describe('Milestone 4 Integration: Enterprise Identity, RBAC, Attribution & Poli
         expect(data.error).toBe('Manual override requires an attributed justification reason.');
       });
 
-      it('accepts legitimate manual override by Admin and records audit attribution', async () => {
+      it('requires a stored plan even for a legitimate Admin manual override', async () => {
         const adminToken = createSignedToken({
           email: 'admin.governance@workops.test',
           name: 'Governance Admin',
@@ -724,18 +718,9 @@ describe('Milestone 4 Integration: Enterprise Identity, RBAC, Attribution & Poli
           }),
         });
 
-        expect(res.status).toBe(200);
-        const data: any = await res.json();
-        expect(data.success).toBe(true);
-
-        const entries = await journalRepo.getEntries();
-        const overriddenEntry: any = entries.find(
-          (e: any) => e.manualOverride === true || e.overrideRole === 'Admin'
-        );
-        expect(overriddenEntry).toBeDefined();
-        expect(overriddenEntry.operatorEmail).toBe('admin.governance@workops.test');
-        expect(overriddenEntry.overrideRole).toBe('Admin');
-        expect(overriddenEntry.overrideReason).toBe(reason);
+        expect(res.status).toBe(409);
+        const data = await res.json() as { error: { code: string } };
+        expect(data.error.code).toBe('PLAN_REQUIRED');
       });
     });
 

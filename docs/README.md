@@ -1,6 +1,6 @@
 # 3in1 Task Studio Documentation (Working Title)
 
-**Documentation status:** Reassessed 2026-11-29 at worktree revision `6d9d73994fb7f5d8a4265ae7aa053760a881e104` — the repository-wide static audit, canonical gap register, and improved-system map are available. Product, architecture, security, operations, QA, deployment, credential, storage, privacy, and other decisions remain open. Implementation is **not approved and was not performed by this audit**.
+**Documentation status:** Reassessed 2026-11-30 at implementation candidate revision `933a12d0667228e393caf7c7bd2fa269fb8dca3c`. The local single-operator profile, OS-native credential-vault direction, and one SQLite WAL operational-store direction are accepted in [the ADR index](./adr/README.md). DEC-002/003/007/011/014 are now recorded as accepted direction. Exact package activation, remaining security/privacy/operations/tenant decisions, validators, and reviewer evidence are still required before runtime implementation or release claims.
 
 All maintained project documentation is centralized in this directory. The existing source code is evidence, not authority.
 
@@ -40,6 +40,6 @@ These guides describe the current repository layout and commands. They do not de
 
 ## Phase boundary
 
-This documentation phase makes no source-code, runtime, configuration, database, dependency, or CI/CD changes. The product must remain unchanged until product, architecture, security, operations, and QA reviewers approve the SSOT and the readiness gates in [VALIDATION_AND_READINESS.md](./VALIDATION_AND_READINESS.md).
+The product must remain unchanged until package-specific activation and reviewer approvals in [VALIDATION_AND_READINESS.md](./VALIDATION_AND_READINESS.md) are recorded. DEC-002/003/007/011/014 direction is accepted; compatibility, migration, recovery, browser, security, tenant, and provider evidence remains open. The first runtime package may begin only with an exact file allowlist, named tests, validators, and implementation-start SHA.
 
-The next phase may begin only after explicit approval. At that point implementation should follow the work-package order in the SSOT and preserve the safety, traceability, and external-validation gates.
+Documentation activation and ADR updates may proceed. Product runtime, configuration, database, dependency, or CI/CD implementation begins only after a package-specific activation contract names its exact write scope, tests, approvers, and evidence commands.

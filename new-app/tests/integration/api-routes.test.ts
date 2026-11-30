@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { createServer } from 'node:net';
 import { AppServer } from '../../src/presentation/api/server';
 import { ApiDependencies } from '../../src/presentation/api/routes';
 
@@ -73,7 +74,20 @@ function makeDeps(): ApiDependencies {
       setSchedule: vi.fn(),
       configure: vi.fn(async () => {}),
       triggerRunNow: vi.fn(async () => ({ success: true, message: 'Executed' })),
+      triggerAutoActiveNow: vi.fn(async () => ({ success: true, message: 'Auto-activation executed' })),
       triggerAutoCloseNow: vi.fn(async () => ({ success: true, message: 'Auto-close executed' })),
+    },
+    activateDailyTasks: {
+      execute: vi.fn(async () => ({
+        targetDate: '2026-10-15',
+        timezone: 'Asia/Kolkata',
+        dryRun: false,
+        totalFound: 1,
+        totalActivated: 1,
+        totalAlreadyActive: 0,
+        totalFailed: 0,
+        results: [],
+      })),
     },
     closeDailyTasks: {
       execute: vi.fn(async () => ({
@@ -109,6 +123,7 @@ let server: AppServer;
 let base: string;
 
 beforeAll(async () => {
+  process.env.WRITES_PAUSED = 'false';
   deps = makeDeps();
   server = new AppServer(deps, 0); // ephemeral port
   const port = await server.start();
@@ -116,6 +131,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  delete process.env.WRITES_PAUSED;
   await server.stop();
 });
 
@@ -124,6 +140,25 @@ const json = async (path: string, init?: RequestInit): Promise<TestResponse> =>
   fetch(base + path, init) as unknown as Promise<TestResponse>;
 
 describe('API routes', () => {
+  it('fails rather than changing ports when strict port ownership is required', async () => {
+    const occupied = createServer();
+    await new Promise<void>((resolve, reject) => {
+      occupied.once('error', reject);
+      occupied.listen(0, '127.0.0.1', () => resolve());
+    });
+    const address = occupied.address();
+    if (!address || typeof address === 'string') throw new Error('Expected a TCP address');
+    process.env.STRICT_PORT = 'true';
+    const isolated = new AppServer(makeDeps(), address.port);
+
+    try {
+      await expect(isolated.start()).rejects.toMatchObject({ code: 'EADDRINUSE' });
+    } finally {
+      delete process.env.STRICT_PORT;
+      await new Promise<void>((resolve, reject) => occupied.close((error) => error ? reject(error) : resolve()));
+    }
+  });
+
   it('enforces explicit read-only deployment mode before mutation handlers', async () => {
     const isolated = new AppServer(makeDeps(), 0, { readOnly: true });
     const port = await isolated.start();
@@ -157,9 +192,25 @@ describe('API routes', () => {
       });
       expect(write.status).toBe(403);
     } finally {
-      delete process.env.WRITES_PAUSED;
+      process.env.WRITES_PAUSED = 'false';
       await isolated.stop();
     }
+  });
+
+  it('rejects direct task execution that bypasses an immutable plan token', async () => {
+    const create = vi.mocked(deps.createTasks!.execute);
+    const before = create.mock.calls.length;
+
+    const response = await json('/api/tasks/execute', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ confirm: true, all: true }),
+    });
+    const body = await response.json();
+
+    expect(response.status).toBe(409);
+    expect(body.error.code).toBe('PLAN_REQUIRED');
+    expect(create.mock.calls.length).toBe(before);
   });
 
   it('coalesces overlapping identical Explorer requests without retaining completed responses', async () => {
@@ -257,7 +308,6 @@ describe('API routes', () => {
 
   it('rejects mutations without explicit operator confirmation while permitting read-only previews', async () => {
     const mutations = [
-      ['/api/tasks/execute', { all: true }],
       ['/api/explorer/create-missing', { personKeys: ['p1'] }],
       ['/api/tasks/close-today', { all: true, dryRun: false }],
     ] as const;
@@ -266,48 +316,65 @@ describe('API routes', () => {
     for (const [path, body] of mutations) {
       const response = await json(path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body) });
-      expect(response.status).toBe(400);
-      expect((await response.json()).error).toContain('confirm=true');
+      const payload = await response.json();
+      if (path === '/api/explorer/create-missing') {
+        expect(response.status).toBe(409);
+        expect(payload.error.code).toBe('PLAN_REQUIRED');
+      } else {
+        expect(response.status).toBe(400);
+        expect(payload.error).toContain('confirm=true');
+      }
     }
     expect(deps.createTasks.execute).not.toHaveBeenCalled();
     expect(deps.closeDailyTasks!.execute).not.toHaveBeenCalled();
   });
 
-  it('POST /api/tasks/execute forwards onProgress and forces yes=true', async () => {
-    await json('/api/tasks/execute', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ all: true, confirm: true }),
-    });
-    const [input, onProgress] = (deps.createTasks.execute as any).mock.calls[0];
-    expect(input.yes).toBe(true);
-    expect(typeof onProgress).toBe('function');
-  });
+  it('blocks every legacy provider-write route that bypasses a stored plan', async () => {
+    const cases = [
+      ['/api/tasks/adhoc', { personKey: 'p1', targetIsoDate: '2026-10-15', confirm: true }],
+      ['/api/tasks/repair', { confirm: true }],
+      ['/api/tasks/close-today', { personKeys: ['p1'], confirm: true }],
+      ['/api/tasks/activate-today', { personKeys: ['p1'], confirm: true }],
+      ['/api/explorer/create-missing', { personKeys: ['p1'], confirm: true }],
+      ['/api/scheduler/toggle', { enabled: true, persist: true }],
+      ['/api/scheduler/run-now', { all: true, confirm: true }],
+      ['/api/scheduler/trigger-autoactive', { all: true, confirm: true }],
+      ['/api/scheduler/trigger-autoclose', { all: true, confirm: true }],
+    ] as const;
 
-  it('rejects implicit all-member creation for an omitted or empty selection', async () => {
-    vi.mocked(deps.createTasks.execute).mockClear();
-    for (const input of [{}, { personKeys: [] }, { personKeys: 'p1' }]) {
-      const response = await json('/api/tasks/execute', {
+    for (const [path, payload] of cases) {
+      const response = await json(path, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
+        body: JSON.stringify(payload),
       });
-      expect(response.status).toBe(400);
+      const body = await response.json();
+      expect(response.status, path).toBe(409);
+      expect(body.error.code, path).toBe('PLAN_REQUIRED');
     }
-    expect(deps.createTasks.execute).not.toHaveBeenCalled();
+
+    expect(deps.createTasks!.executeAdHocTask).not.toHaveBeenCalled();
+    expect(deps.repairRelations!.execute).not.toHaveBeenCalled();
+    expect(deps.closeDailyTasks!.execute).not.toHaveBeenCalled();
+    expect(deps.activateDailyTasks!.execute).not.toHaveBeenCalled();
+    expect(deps.createTasks!.execute).not.toHaveBeenCalled();
+    expect(deps.scheduler.start).not.toHaveBeenCalled();
+    expect(deps.scheduler.triggerRunNow).not.toHaveBeenCalled();
+    expect(deps.scheduler.triggerAutoActiveNow).not.toHaveBeenCalled();
+    expect(deps.scheduler.triggerAutoCloseNow).not.toHaveBeenCalled();
   });
 
-  it('allows an intentional all-member creation only with all=true', async () => {
+  it('keeps stored-plan execution disabled until the real use case is composed', async () => {
     vi.mocked(deps.createTasks.execute).mockClear();
     const response = await json('/api/tasks/execute', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ all: true, confirm: true }),
+      body: JSON.stringify({ planToken: 'signed-token', confirm: true }),
     });
-    expect(response.status).toBe(200);
-    expect(deps.createTasks.execute).toHaveBeenCalledWith(expect.objectContaining({
-      all: true,
-    }), expect.any(Function));
+
+    expect(response.status).toBe(500);
+    expect((await response.json()).error).toContain('not configured');
+    expect(deps.createTasks.execute).not.toHaveBeenCalled();
   });
 
   it('rejects an empty explicit task-planning selection rather than planning for everyone', async () => {
@@ -321,64 +388,6 @@ describe('API routes', () => {
     expect(deps.planTasks.execute).not.toHaveBeenCalled();
   });
 
-  it('rejects implicit all-member Explorer create-missing execution', async () => {
-    vi.mocked(deps.createTasks.execute).mockClear();
-    for (const input of [{}, { personKeys: [] }]) {
-      const response = await json('/api/explorer/create-missing', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(input),
-      });
-      expect(response.status).toBe(400);
-    }
-    expect(deps.createTasks.execute).not.toHaveBeenCalled();
-  });
-
-  it('blocks an ad-hoc Azure write without a confirmed request', async () => {
-    vi.mocked(deps.createTasks.executeAdHocTask).mockClear();
-    const res = await json('/api/tasks/adhoc', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ personKey: 'p1', targetIsoDate: '2026-11-02' }),
-    });
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toContain('confirm=true');
-    expect(deps.createTasks.executeAdHocTask).not.toHaveBeenCalled();
-  });
-
-  it('POST /api/tasks/adhoc creates a custom single task', async () => {
-    const res = await json('/api/tasks/adhoc', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        personKey: 'p1',
-        targetIsoDate: '2026-10-15',
-        customTitle: 'Custom Task Title',
-        confirm: true,
-      }),
-    });
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.success).toBe(true);
-    expect(body.data.task.id).toBe(999);
-    expect((deps.createTasks.executeAdHocTask as any)).toHaveBeenCalledWith(expect.objectContaining({
-      personKey: 'p1',
-      targetIsoDate: '2026-10-15',
-      customTitle: 'Custom Task Title',
-    }));
-  });
-
-  it('POST /api/tasks/repair delegates to repairRelations use case', async () => {
-    const res = await json('/api/tasks/repair', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirm: true }),
-    });
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.success).toBe(true);
-    expect(body.data.repaired).toBe(1);
-    expect(deps.repairRelations?.execute).toHaveBeenCalled();
-  });
 
   it('GET /api/explorer delegates to exploreTasks use case with query params', async () => {
     const res = await json('/api/explorer?preset=current_month&users=p1,p2');
@@ -390,18 +399,6 @@ describe('API routes', () => {
       preset: 'current_month',
       personKeys: ['p1', 'p2'],
     });
-  });
-
-  it('POST /api/explorer/create-missing calls createTasks and returns count summary', async () => {
-    const res = await json('/api/explorer/create-missing', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ personKeys: ['p1'], confirm: true }),
-    });
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.success).toBe(true);
-    expect(body.data.message).toContain('evaluated and created');
   });
 
   it('GET /api/journal reports counts', async () => {
@@ -438,38 +435,16 @@ describe('API routes', () => {
     expect(res.headers.get('content-disposition')).toContain('attachment');
   });
 
-  it('rejects ad-hoc duplicate bypass and invalid numeric fields at the HTTP boundary', async () => {
-    const bypass = await json('/api/tasks/adhoc', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ personKey: 'p1', targetIsoDate: '2026-11-02', confirm: true, bypassDuplicateCheck: true }),
-    });
-    expect(bypass.status).toBe(400);
-    const badSource = await json('/api/tasks/adhoc', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ personKey: 'p1', targetIsoDate: '2026-11-02', confirm: true, sourceTaskId: '123oops' }),
-    });
-    expect(badSource.status).toBe(400);
-  });
-
-  it('POST /api/scheduler/toggle enables the scheduler', async () => {
+  it('does not enable the legacy scheduler without a stored plan/occurrence protocol', async () => {
+    vi.mocked(deps.scheduler.start).mockClear();
     const res = await json('/api/scheduler/toggle', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ enabled: true, persist: true }),
     });
-    expect(res.status).toBe(200);
-    expect((deps.scheduler.start as any)).toHaveBeenCalledWith(true);
-  });
-
-  it('reports a refused scheduler run as HTTP 409, not a successful queued run', async () => {
-    (deps.scheduler.triggerRunNow as any).mockResolvedValueOnce({ success: false, message: 'Already executing' });
-    const res = await json('/api/scheduler/run-now', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirm: true, all: true }),
-    });
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toContain('Already executing');
+    expect((await res.json()).error.code).toBe('PLAN_REQUIRED');
+    expect(deps.scheduler.start).not.toHaveBeenCalled();
   });
 
   it('rejects truthy string booleans for scheduler mutating controls', async () => {
@@ -505,19 +480,7 @@ describe('API routes', () => {
     });
   });
 
-  it('POST /api/scheduler/run-now triggers immediate execution', async () => {
-    const res = await json('/api/scheduler/run-now', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirm: true, all: true }),
-    });
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.success).toBe(true);
-    expect((deps.scheduler.triggerRunNow as any)).toHaveBeenCalled();
-  });
-
-  it('blocks EOD writes for a date other than today, while allowing preview', async () => {
+  it('requires a stored plan for EOD writes while allowing read-only preview', async () => {
     const previous = vi.mocked(deps.closeDailyTasks!.execute);
     previous.mockClear();
     const payload = { dryRun: false, all: true, confirm: true, asOf: '2020-01-02' };
@@ -535,18 +498,16 @@ describe('API routes', () => {
     expect(preview.status).toBe(200);
   });
 
-  it('POST /api/tasks/close-today delegates to closeDailyTasks use case', async () => {
+  it('does not delegate a direct EOD write to the lifecycle use case', async () => {
+    vi.mocked(deps.closeDailyTasks!.execute).mockClear();
     const res = await json('/api/tasks/close-today', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ dryRun: false, all: true, confirm: true }),
     });
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.success).toBe(true);
-    expect(deps.closeDailyTasks?.execute).toHaveBeenCalledWith(
-      expect.objectContaining({ dryRun: false, asOf: undefined })
-    );
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.code).toBe('PLAN_REQUIRED');
+    expect(deps.closeDailyTasks?.execute).not.toHaveBeenCalled();
   });
 
   it('rejects EOD remote writes without an explicit member or all=true scope', async () => {
@@ -558,7 +519,7 @@ describe('API routes', () => {
       body: JSON.stringify({ dryRun: false }),
     });
     expect(res.status).toBe(400);
-    expect((await res.json()).success).toBe(false);
+    expect((await res.json()).error).toContain('confirm=true');
     expect(close).not.toHaveBeenCalled();
   });
 
@@ -574,18 +535,6 @@ describe('API routes', () => {
     );
   });
 
-  it('POST /api/scheduler/trigger-autoclose triggers auto-close immediately', async () => {
-    const res = await json('/api/scheduler/trigger-autoclose', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ confirm: true, all: true }),
-    });
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.success).toBe(true);
-    expect((deps.scheduler.triggerAutoCloseNow as any)).toHaveBeenCalled();
-  });
-
   it('blocks unconfirmed repair and scheduler remote operations before use-case execution', async () => {
     const repair = deps.repairRelations?.execute as any;
     const schedule = deps.scheduler.triggerRunNow as any;
@@ -595,7 +544,8 @@ describe('API routes', () => {
     closure.mockClear();
     for (const path of ['/api/tasks/repair', '/api/scheduler/run-now', '/api/scheduler/trigger-autoclose']) {
       const res = await json(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(409);
+      expect((await res.json()).error.code).toBe('PLAN_REQUIRED');
     }
     expect(repair).not.toHaveBeenCalled();
     expect(schedule).not.toHaveBeenCalled();
@@ -815,7 +765,7 @@ describe('API auth (HTTP Basic, opt-in via API_AUTH_TOKEN)', () => {
     expect(res.status).toBe(403);
   });
 
-  it('accepts same-origin browser mutation and a non-browser CLI request', async () => {
+  it('passes same-origin and CLI boundary checks before requiring an immutable plan', async () => {
     vi.mocked(authDeps.scheduler.triggerRunNow!).mockClear();
     const ownOrigin = new URL(authBase).origin;
     const sameOrigin = await fetch(authBase + '/api/scheduler/run-now', {
@@ -823,14 +773,16 @@ describe('API auth (HTTP Basic, opt-in via API_AUTH_TOKEN)', () => {
       headers: { ...basic('admin:sekret'), 'Content-Type': 'application/json', Origin: ownOrigin, 'Sec-Fetch-Site': 'same-origin' },
       body: JSON.stringify({ confirm: true, all: true }),
     });
-    expect(sameOrigin.status).toBe(200);
+    expect(sameOrigin.status).toBe(409);
+    expect((await sameOrigin.json()).error.code).toBe('PLAN_REQUIRED');
     const cli = await fetch(authBase + '/api/scheduler/run-now', {
       method: 'POST',
       headers: { ...basic('admin:sekret'), 'Content-Type': 'application/json' },
       body: JSON.stringify({ confirm: true, all: true }),
     });
-    expect(cli.status).toBe(200);
-    expect(authDeps.scheduler.triggerRunNow).toHaveBeenCalledTimes(2);
+    expect(cli.status).toBe(409);
+    expect((await cli.json()).error.code).toBe('PLAN_REQUIRED');
+    expect(authDeps.scheduler.triggerRunNow).not.toHaveBeenCalled();
   });
 
   it('rejects wrong credentials', async () => {

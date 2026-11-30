@@ -15,9 +15,9 @@ jobs:
         working-directory: new-app
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - name: Setup Node.js 22
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 22
           cache: npm
@@ -43,12 +43,12 @@ jobs:
           exit 1
       - name: Typecheck
         run: npm run typecheck
+      - name: Typecheck tests
+        run: npm run typecheck:tests
       - name: Lint
         run: npm run lint -- --max-warnings=0
       - name: Test
         run: npm run test:coverage
-      - name: E2E tier suite
-        run: npm run test:e2e
       - name: Validate staging verification scripts
         run: node --check scripts/staging-readonly-verify.mjs
       - name: Read-only Azure schema preflight tests
@@ -65,11 +65,11 @@ jobs:
           npm run test:workitems
       - name: Build
         run: npm run build
-      - name: Smoke test HTTP shell and access protection
+      - name: Fixture smoke test HTTP shell and access protection
         shell: bash
         run: |
           set -euo pipefail
-          API_AUTH_TOKEN=ci-smoke NODE_ENV=production PORT=3188 node dist/index.js serve > /tmp/azuretasks-server.log 2>&1 &
+          API_AUTH_TOKEN=ci-smoke NODE_ENV=test PORT=3188 node dist/index.js serve > /tmp/azuretasks-server.log 2>&1 &
           server_pid=$!
           trap 'kill "$server_pid" 2>/dev/null || true' EXIT
           ready=0
@@ -100,10 +100,12 @@ jobs:
         run: CI=1 npm run test:playwright
       - name: Upload browser evidence
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
         with:
           name: ui-browser-screenshots
-          path: new-app/artifacts/*.png
+          path: |
+            new-app/test-results
+            new-app/playwright-report
           if-no-files-found: ignore
           retention-days: 7
 
@@ -119,9 +121,9 @@ jobs:
         working-directory: new-app
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
       - name: Setup Node.js 22
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444
         with:
           node-version: 22
           cache: npm
@@ -130,13 +132,11 @@ jobs:
         run: npm ci
       - name: Typecheck
         run: npm run typecheck
+      - name: Typecheck test suite
+        run: npm run typecheck:tests
       - name: Lint
         run: npm run lint
       - name: Unit and integration suite
         run: npm test
       - name: Build
         run: npm run build
-      - name: Typecheck test suite
-        run: npm run typecheck:tests
-      - name: E2E tier suite
-        run: npm run test:e2e

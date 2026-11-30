@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import path from 'node:path';
 import os from 'node:os';
-import { SqliteAzureDataRepository } from '../../../src/infrastructure/persistence/sqlite-azure-data-repo.js';
+import { SqliteAzureDataRepository } from '../../src/infrastructure/persistence/sqlite-azure-data-repo.js';
 
 describe('SqliteAzureDataRepository Unit Tests', () => {
   let repo: SqliteAzureDataRepository;

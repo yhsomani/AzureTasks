@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { Logger } from '../../src/infrastructure/logging/logger.js';
 import { assertTlsSafety } from '../../src/infrastructure/security/tls-safety.js';
 import { buildApp } from '../../src/container.js';
@@ -450,17 +453,27 @@ describe('Empirical Challenger 2: Milestone 3 Security Guardrails Stress Test', 
       );
     });
 
-    it('successfully initializes buildApp() in a normal clean environment', async () => {
+    it('successfully initializes buildApp() from isolated synthetic state', async () => {
       vi.stubEnv('ALLOW_INSECURE_TLS', '');
       vi.stubEnv('NODE_TLS_REJECT_UNAUTHORIZED', '');
-      const app = await buildApp();
-      expect(app).toBeDefined();
-      expect(app.createTasks).toBeDefined();
-      expect(app.planTasks).toBeDefined();
-      expect(app.exploreTasks).toBeDefined();
-      expect(app.getStatus).toBeDefined();
-      expect(app.repairRelations).toBeDefined();
-      expect(app.closeDailyTasks).toBeDefined();
+      vi.stubEnv('DB_DISABLED', 'true');
+      vi.stubEnv('WRITES_PAUSED', 'true');
+      const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'build-app-test-'));
+      const configPath = path.join(tempDir, 'config.json');
+      fs.writeFileSync(configPath, JSON.stringify({ people: [], schedulerEnabled: false }), 'utf8');
+
+      try {
+        const app = await buildApp(configPath);
+        expect(app).toBeDefined();
+        expect(app.createTasks).toBeDefined();
+        expect(app.planTasks).toBeDefined();
+        expect(app.exploreTasks).toBeDefined();
+        expect(app.getStatus).toBeDefined();
+        expect(app.repairRelations).toBeDefined();
+        expect(app.closeDailyTasks).toBeDefined();
+      } finally {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
     });
   });
 });

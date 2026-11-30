@@ -6,6 +6,14 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 describe('Performance Fixes', () => {
+  beforeEach(() => {
+    process.env.WRITES_PAUSED = 'false';
+  });
+
+  afterEach(() => {
+    delete process.env.WRITES_PAUSED;
+  });
+
   describe('work-item-service: copyRelations N+1 optimization', () => {
     it('batches all relations into a single PATCH call', async () => {
       const patchCalls: any[] = [];

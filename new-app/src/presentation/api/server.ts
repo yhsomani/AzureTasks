@@ -213,7 +213,9 @@ export class AppServer {
     this.app.use(express.json({ limit: '1mb' }));
     if (this.options.readOnly || isWritePaused()) {
       this.app.use('/api', (req, res, next) => {
-        (req as express.Request & { authRole?: string }).authRole = 'viewer';
+        if (this.options.readOnly) {
+          (req as express.Request & { authRole?: string }).authRole = 'viewer';
+        }
         const read = ['GET', 'HEAD', 'OPTIONS'].includes(req.method);
         const preview = req.method === 'POST' && (req.path === '/tasks/plan' ||
           (['/tasks/close-today', '/tasks/activate-today'].includes(req.path) && req.body?.dryRun === true));
@@ -312,7 +314,8 @@ export class AppServer {
       this.server.once('listening', onListening);
 
       this.server.on('error', (err: any) => {
-        if (err.code === 'EADDRINUSE' && process.env.NODE_ENV !== 'production' && retries++ < 3) {
+        const strictPort = process.env.STRICT_PORT?.trim().toLowerCase() === 'true';
+        if (err.code === 'EADDRINUSE' && !strictPort && process.env.NODE_ENV !== 'production' && retries++ < 3) {
           logger.warn(`Port ${this.port} in use, trying ${this.port + 1}...`);
           this.port++;
           listen();

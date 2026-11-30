@@ -4,6 +4,7 @@
  */
 
 import { ConfigRepository, AppConfig, PersonConfig } from '../../domain/ports/repositories.js';
+import type { ISecretManager } from '../../domain/ports/secret-manager.js';
 import { validatePerson } from '../../domain/entities/person.js';
 import { validateWorkCalendar, type WorkCalendar } from '../../domain/services/work-calendar.js';
 
@@ -32,10 +33,16 @@ export interface SavePatInput {
   pat: string;
 }
 
+interface ConfigUseCaseOptions {
+  secretManager?: Pick<ISecretManager, 'setSecret'>;
+  onCredentialChange?: (provider: 'azure_devops' | 'github', value: string) => void;
+}
+
 export class ConfigUseCases {
   constructor(
     private readonly configRepo: ConfigRepository,
-    private readonly config: AppConfig
+    private readonly config: AppConfig,
+    private readonly options: ConfigUseCaseOptions = {}
   ) {}
 
   async getConfig(): Promise<AppConfig> {
@@ -107,7 +114,15 @@ export class ConfigUseCases {
       throw new Error(`Invalid autoCloseEndTime "${input.autoCloseEndTime}". Expected HH:MM (24-hour).`);
     }
 
-    await this.configRepo.saveSettings(input);
+    const githubToken = input.githubToken?.trim();
+    const persistedInput = githubToken && this.options.secretManager
+      ? (({ githubToken: _ignored, ...rest }) => rest)(input)
+      : input;
+    if (githubToken && this.options.secretManager?.setSecret) {
+      await this.options.secretManager.setSecret('GITHUB_TOKEN', githubToken);
+      this.options.onCredentialChange?.('github', githubToken);
+    }
+    await this.configRepo.saveSettings(persistedInput);
 
     if (input.timezone) this.config.timezone = input.timezone;
     if (input.thursdayMode) this.config.thursdayMode = input.thursdayMode;
@@ -116,7 +131,7 @@ export class ConfigUseCases {
     if (input.project) this.config.project = input.project;
     if (input.workItemType) this.config.workItemType = input.workItemType;
     if (input.titlePrefix) this.config.titlePrefix = input.titlePrefix;
-    if (input.githubToken !== undefined && input.githubToken.trim()) {
+    if (input.githubToken?.trim() && !this.options.secretManager) {
       this.config.githubToken = input.githubToken.trim();
       process.env.GITHUB_TOKEN = input.githubToken.trim();
     }
@@ -136,8 +151,13 @@ export class ConfigUseCases {
       throw new Error('PAT cannot be empty.');
     }
 
-    await this.configRepo.savePat(pat);
-    process.env.AZURE_DEVOPS_PAT = pat;
+    if (this.options.secretManager?.setSecret) {
+      await this.options.secretManager.setSecret('AZURE_DEVOPS_PAT', pat);
+      this.options.onCredentialChange?.('azure_devops', pat);
+    } else {
+      await this.configRepo.savePat(pat);
+      process.env.AZURE_DEVOPS_PAT = pat;
+    }
 
     const patMasked = `${pat.slice(0, 4)}...${pat.slice(-4)}`;
     return { message: 'PAT saved to server configuration.', patMasked };

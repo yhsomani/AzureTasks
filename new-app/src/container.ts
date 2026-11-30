@@ -126,11 +126,9 @@ export async function buildApp(
         sqlitePath: options.sqlitePath || process.env.SQLITE_PATH,
         url: options.databaseUrl || process.env.DATABASE_URL,
       });
-    } catch (err: any) {
-      if (process.env.NODE_ENV === 'production') {
-        throw new Error(`Production database initialization failed: ${err.message}`);
-      }
-      logger.warn(`Failed to initialize database: ${err.message}.`);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      throw new Error(`Operational database initialization failed: ${message}`, { cause: err });
     }
   }
 
@@ -151,13 +149,16 @@ export async function buildApp(
     ? new DualConfigRepository(relationalConfigRepo, fileConfigRepo)
     : undefined;
   const config = await (configMigrationRepo ? configMigrationRepo.load() : configRepo.load());
+  const secretManager = options.secretManager || createSecretManager();
 
-  const pat = process.env.NODE_ENV === 'test' ? '' : process.env.AZURE_DEVOPS_PAT?.trim() || '';
+  const pat = process.env.NODE_ENV === 'test'
+    ? ''
+    : (await secretManager.getOptionalSecret('AZURE_DEVOPS_PAT'))?.trim() || '';
   if (pat) logger.registerSecret(pat);
 
   const ghToken = (process.env.NODE_ENV === 'test'
     ? config.githubToken
-    : config.githubToken || process.env.GITHUB_TOKEN || process.env.GH_PAT)?.trim() || '';
+    : await secretManager.getOptionalSecret('GITHUB_TOKEN'))?.trim() || '';
   if (ghToken) logger.registerSecret(ghToken);
 
   const authSecret = process.env.NODE_ENV === 'test' ? '' : process.env.API_AUTH_TOKEN?.trim() || '';
@@ -166,9 +167,15 @@ export async function buildApp(
   // Pass the live config object (not a snapshot) so organization/baseUrl edits
   // take effect without a restart; the PAT is resolved from the environment at
   // request time for the same reason.
-  const client = new AzureDevOpsClient(
-    process.env.NODE_ENV === 'test' ? { ...config, pat: '' } : config
-  );
+  let currentAzurePat = pat;
+  let currentGitHubToken = ghToken;
+  const client = new AzureDevOpsClient({
+    get organization() { return config.organization; },
+    get baseUrl() { return config.baseUrl; },
+    get pat() { return currentAzurePat; },
+    maxRetries: config.maxRetries,
+    initialRetryDelayMs: config.initialRetryDelayMs,
+  });
 
   const workItemRepo = new AzureWorkItemService(client, () => config.timezone);
 
@@ -217,7 +224,7 @@ export async function buildApp(
   const datePlanning = new DatePlanningService();
 
   const githubClient = new GitHubClient({
-    get token() { return process.env.NODE_ENV === 'test' ? '' : config.githubToken || process.env.GITHUB_TOKEN || process.env.GH_PAT; },
+    get token() { return currentGitHubToken; },
     get org() { return config.githubOrg || process.env.GITHUB_ORG; },
     apiUrl: config.githubApiUrl,
     get userSuffix() { return config.githubUserSuffix ?? process.env.GITHUB_USER_SUFFIX ?? '_bflghec'; },
@@ -228,10 +235,21 @@ export async function buildApp(
   const executeTasks = new ExecuteTasksUseCase(workItemRepo, journalRepo, planTokenRepo, lockManager, config);
   const exploreTasks = new ExploreTasksUseCase(workItemRepo, config);
   const getMemberTasks = new GetMemberTasksUseCase(workItemRepo, config);
-  const getStatus = new GetSystemStatusUseCase(workItemRepo, config);
-  const configUseCases = new ConfigUseCases(configRepo, config);
+  const getStatus = new GetSystemStatusUseCase(
+    workItemRepo,
+    config,
+    undefined,
+    undefined,
+    () => currentAzurePat
+  );
+  const configUseCases = new ConfigUseCases(configRepo, config, {
+    secretManager,
+    onCredentialChange: (provider, value) => {
+      if (provider === 'azure_devops') currentAzurePat = value;
+      else currentGitHubToken = value;
+    },
+  });
   const repairRelations = new RepairRelationsUseCase(workItemRepo, journalRepo, lockRepo);
-  const secretManager = options.secretManager || createSecretManager();
   const policyEngine = options.policyEngine || new VerifiedAutoClosurePolicyEngine();
   const azureDataRepo: IAzureDataRepository = options.azureDataRepo || new SqliteAzureDataRepository();
 
@@ -257,57 +275,16 @@ export async function buildApp(
     lockRepo
   );
 
-  // Wire scheduler to run task creation
-  schedulerRepo.setScheduleFunction(async () => {
-    if (process.env.WRITES_PAUSED?.trim().toLowerCase() === 'true') {
-      throw new Error('Write operations are paused; scheduled creation was not allowed.');
-    }
-    const result = await createTasks.execute({ all: true, yes: true });
-    if (result.totalTaskFailureCount > 0 || result.totalRelationFailureCount > 0 ||
-      result.personResults.some(p => (p.auditWarnings?.length ?? 0) > 0)) {
-      throw new Error('Scheduled task creation had failures or unverified audit/relation results. Inspect the task journal.');
-    }
-  });
+  // Legacy scheduler callbacks remain registered for status/diagnostics, but no
+  // unattended path may bypass the reviewed stored-plan protocol.
+  const rejectLegacySchedulerWrite = async (): Promise<never> => {
+    throw new Error('PLAN_REQUIRED: scheduled provider writes require a claimed stored plan and durable occurrence.');
+  };
+  schedulerRepo.setScheduleFunction(rejectLegacySchedulerWrite);
+  schedulerRepo.setAutoActiveFunction(rejectLegacySchedulerWrite);
+  schedulerRepo.setAutoCloseFunction(rejectLegacySchedulerWrite);
 
-  // Wire scheduler to run 5:30 PM task auto-activation
-  schedulerRepo.setAutoActiveFunction(async () => {
-    if (process.env.WRITES_PAUSED?.trim().toLowerCase() === 'true') {
-      throw new Error('Write operations are paused; scheduled activation was not allowed.');
-    }
-    logger.info('Scheduler: executing automated 5:30 PM task activation...');
-    const result = await activateDailyTasks.execute({});
-    logger.info(`Scheduler task activation finished: ${result.totalActivated} activated, ${result.totalAlreadyActive} already active, ${result.totalFailed} failed.`);
-    if (result.totalFailed > 0) {
-      throw new Error(`${result.totalFailed} task(s) failed during auto-activation`);
-    }
-    return result;
-  });
-
-  // Wire scheduler to run EOD task auto-closure
-  schedulerRepo.setAutoCloseFunction(async () => {
-    if (process.env.WRITES_PAUSED?.trim().toLowerCase() === 'true') {
-      throw new Error('Write operations are paused; scheduled closure was not allowed.');
-    }
-    logger.info('Scheduler: executing automated EOD task closure...');
-    const result = await closeDailyTasks.execute({
-      enforcePolicyGating: true,
-      operatorEmail: 'system-scheduler@workops.test',
-    });
-    logger.info(`Scheduler EOD closure finished: ${result.totalClosed} closed, ${result.totalAlreadyClosed} already closed, ${result.totalFailed} failed.`);
-    if (result.totalFailed > 0) {
-      throw new Error(`${result.totalFailed} task(s) failed during auto-closure`);
-    }
-    return result;
-  });
-
-  // Auto-start scheduler if configured and not explicitly suppressed
-  const writesPaused = process.env.WRITES_PAUSED?.trim().toLowerCase() === 'true';
-  const shouldAutoStart = !writesPaused && options.autoStartScheduler !== false &&
-    (config.schedulerEnabled || config.schedulerAutoStart);
-  if (shouldAutoStart) {
-    logger.info('Auto-starting persistent scheduler on boot...');
-    schedulerRepo.start();
-  }
+  // Scheduler enablement remains configuration-only until the W15 occurrence engine is active.
 
   return {
     config,

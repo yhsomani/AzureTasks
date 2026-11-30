@@ -4,8 +4,8 @@
 |---|---|
 | Assessment date | 2026-11-28 |
 | Phase | Documentation only |
-| Documentation gate | Proposed blueprint prepared; material decisions and reviewer sign-off are pending |
-| Implementation gate | Not approved; code work must not begin |
+| Documentation gate | DEC-002/003/007/011/014 direction recorded on 2026-11-30; remaining decision evidence and cross-functional review remain pending |
+| Implementation gate | Runtime code requires a frozen implementation-start SHA, exact package allowlist, named failing tests, validators, and relevant reviewer approval |
 | Latest audit revision | `6d9d73994fb7f5d8a4265ae7aa053760a881e104` (2026-11-29, pre-existing dirty worktree) |
 | Runtime/build/test execution | Not run: separate command-manifest approval was unavailable; static evidence only |
 
@@ -15,27 +15,27 @@ The centralized package specifies a broad proposed product blueprint and separat
 
 The 2026-11-29 static reassessment adds concrete release blockers and an approval-ready package sequence in [PROJECT_GAP_REGISTER.md](./PROJECT_GAP_REGISTER.md). It does not authorize implementation and does not replace exact-SHA product tests. The report found critical correctness, data-integrity, security-boundary, test-isolation, and AI-agent-environment gaps. The system relationship view is [PROJECT_SYSTEM_MAP.md](./PROJECT_SYSTEM_MAP.md).
 
-Approval is required before implementation. The proposed local-only, single-operator profile and OS credential-vault recommendation are not represented as user-approved. The blocking decisions are listed in SSOT §21 and this report; no release or production-readiness claim follows from this documentation.
+The requesting user approved the local-only, single-operator profile, OS credential-vault direction, one SQLite WAL operational store, one-connection/project envelope, and current TypeScript modular-monolith runtime on 2026-11-30; see the [ADR index](./adr/README.md). Cross-functional sign-off, supported-platform/custody/recovery evidence, and package-specific write contracts still gate runtime work and release claims. No release or production-readiness claim follows from these decisions.
 
 ## 2. Scope validation
 
 | Required scope area | Coverage | Result |
 |---|---|---|
 | Product vision, outcomes and boundaries | SSOT §§2–4 and reassessment addendum | Specified as proposal; deployment/audience approval pending |
-| Persona and access model | SSOT §§2–3, 7, 13, 22, 32.10; audit §5 | Proposed Local Operator; DEC-011 open; shared/hosted alternative requires a different access contract |
+| Persona and access model | SSOT §§2–3, 7, 13, 22, 32.10; audit §5; ADR-0001 | Local single-operator selected for first release; loopback boundary must pass implementation evidence; shared/hosted requires a different access contract |
 | Modules, features, micro/nanofeatures | SSOT §§7–8, 22–24 and addendum module decomposition | Complete |
 | User journeys and end-to-end flows | SSOT §§6, 22 | Complete (J01–J14) |
 | System/application flows and business rules | SSOT §§5, 10, 12, 16 | Complete |
 | UI/UX, responsive and accessibility contract | SSOT §§7–8, 23–24; browser acceptance in §20 | Complete |
-| Architecture, technical decisions and dependencies | SSOT §§9–12, 15, 25 | Proposed modular monolith/current stack; DEC-003, DEC-007, DEC-011, DEC-014 open |
+| Architecture, technical decisions and dependencies | SSOT §§9–12, 15, 25; ADR-0001/0003/0004/0005 | One local SQLite/vault/loopback/single-project/current-stack direction selected; exact versions, support, compatibility, and package activation remain unproven |
 | Data ownership/entities/relationships | SSOT §§9, 32.3, 32.12 | Proposed logical contract; credential custody, encryption, database/platform and retention decisions remain open |
 | API/CLI and integration contracts | SSOT §§11, 32.4, 32.11 | Complete target wire contract; tenant field mappings remain DEC-001 |
-| Security, privacy and trust boundary | SSOT §13 and audit §§4.4, 6 | Local profile is conditional on DEC-011; DEC-002/005/012 and evidence gates remain open |
+| Security, privacy and trust boundary | SSOT §13; audit §§4.4, 6; ADR-0001/0002 | Local loopback profile and vault custody are selected; DEC-005/012 plus boundary, lock/unlock, recovery, privacy, and evidence gates remain open |
 | AI capability and automation opportunities | SSOT reassessment addendum | Complete with no-autonomous-write boundary |
 | Testing/quality/acceptance | SSOT §§16–17, 20 | Complete |
 | Deployment, backup, recovery and operations | SSOT §§15, 19–20, 27 | Proposed local profile; deployment, credential, encryption and recovery approvals/evidence open |
 | Current-state cross-check | Frozen audit at source baseline `80ea80c6…` / HEAD `e3c276cc…`; 2026-11-29 static reassessment at `6d9d739…` | Superseded baseline is preserved only as frozen evidence. The current worktree has pre-existing source/test/CI modifications; tests/build/live behavior were not executed. |
-| Product/technical decision status | SSOT §21; DEC-001–DEC-014 | Open; proposal defaults are not treated as approvals |
+| Product/technical decision status | SSOT §21; ADR-0001–0005 | DEC-002/003/007/011/014 are accepted direction; remaining DEC evidence and package/release gates remain open |
 | Documentation consolidation | Maintained authority docs and new audit artifacts | Complete for this audit; detailed issue authority is the gap register |
 | Code-level change verification | Git status/diff path classification | Current audit outputs are documentation-only, but unrelated pre-existing protected-path modifications remain. Final clean-baseline classification is unresolved and cannot be represented as a repository-wide PASS. |
 
@@ -73,11 +73,11 @@ No mutation feature is accepted without at least one before-dispatch block case,
 - Current incomplete navigation entries are not treated as complete target features; the SSOT requires all advertised views to have explicit ready/empty/partial/error/stale states or be removed from navigation.
 - The source audit records that the legacy UI session hook presents an admin-like local state after `/api/session` failure. If DEC-011 selects local-only, replace this behavior with explicit local readiness and fail-closed writes; otherwise redesign the session/authorization flow for the approved personas.
 - The source audit records that the UI submits a plan token while the serve composition does not inject `ExecuteTasksUseCase`; the corresponding legacy no-token branch recomputes task creation. This is a P0 implementation gap, not an accepted target flow.
-- The proposed local profile has no viewer/user-role mode; it is not approved. Its domain/plan/policy and loopback/CSRF gates remain mandatory if selected.
+- The accepted local profile has no viewer/user-role mode. Its domain/plan/policy and loopback/CSRF gates remain mandatory before W08 removal of the current auth/session paths.
 
 ### 4.2 Architecture and module dependencies
 
-- The proposed target is a modular monolith; microservices and event brokers are deferred until measured scale justifies them. Runtime, deployment and persistence selections still need approval.
+- The accepted first-release target is the current TypeScript modular monolith with one local loopback service, one configured project, OS-vault credentials, and one SQLite operational authority. Microservices/event brokers and alternate runtime/deployment/persistence profiles remain separate decisions; compatibility/security/release evidence is still pending.
 - UI, API, CLI and scheduler depend on the same application/domain mutation rules.
 - Provider transport and storage are behind ports/adapters.
 - The operational database and read-only telemetry snapshot are distinct data owners.
@@ -96,10 +96,10 @@ No mutation feature is accepted without at least one before-dispatch block case,
 
 ### 4.4 Security/operations alignment
 
-- The local-only/no-role model is a proposal pending DEC-011, not an approved access design. Current Basic/OIDC and role middleware remain observed source behavior; implementation must not remove them before the target boundary is approved and tested.
+- The local-only/no-role model is selected by DEC-011/ADR-0001. Current Basic/OIDC and role middleware remain observed source behavior and must not be removed until the replacement loopback/origin/CSRF/static-asset/CLI/SSE boundary is implemented and tested atomically.
 - `REQUIRE_TENANT`, the current tenant guard, and Basic/OIDC middleware are observed code, not target authorization requirements. Saved connection scope and provider capabilities must constrain data and operations under whichever access model is approved.
 - Loopback/Host/Origin/Fetch Metadata/CSRF checks apply if DEC-011 selects local-only. Shared/hosted access requires an authenticated actor, authorization, tenant isolation, session/security and operations design first.
-- The prior draft's plaintext database-token policy has no traceable user approval. The proposal is an OS credential store with DB references only (DEC-002); supported platforms and failure/recovery behavior remain unvalidated.
+- Plaintext database-token storage remains unapproved. ADR-0002 accepts an OS credential store with DB references only; supported platforms and failure/recovery behavior remain unvalidated.
 - Operational-data/backup encryption, retention/legal hold, and provider-token custody remain open under DEC-012, DEC-005, and DEC-002. Do not equate OS file permissions with encryption.
 - The current Docker/Helm/release assets include non-loopback ingress/binding and must be reconciled with the approved deployment model before any release packaging.
 - Backups, restore drills, schema compatibility, crash recovery, emergency pause, schema revision and exact-SHA artifacts are release gates, not design claims.
@@ -113,24 +113,24 @@ No mutation feature is accepted without at least one before-dispatch block case,
 
 ## 5. Open decisions and assumptions
 
-No decision is treated as approved without a traceable approval record with approver, date, scope, and rationale. Proposed defaults are not approvals. All decisions below remain open until the named function supplies that record.
+No decision is treated as approved without a traceable approval record with approver, date, scope, and rationale. DEC-002/003/007/011/014 have dated requesting-user direction records in `docs/adr/`; all other rows remain open until the named function supplies its record.
 
 | ID | Decision / assumption | Recommended interim treatment | Blocking scope | Proposed owner |
 |---|---|---|---|---|
 | DEC-001 | Tenant process fields, states, transitions, closure evidence, work-hour semantics | Block incompatible writes; never invent values | Lifecycle, planning, go-live | Azure product owner/domain administrator |
-| DEC-002 | Provider credential custody and supported OS vaults | Recommend OS-native credential store; no plaintext DB fallback; approval and compatibility tests required | Setup, integrations, backup/restore | Product + Security/Privacy |
-| DEC-003 | Operational store, driver, supported OS/runtime, migration and restore | Recommend one local SQLite WAL store; no dual writers; selection pending | Durable plans/runs, migration, restore | Architecture + storage owner |
+| DEC-002 | Provider credential custody and supported OS vaults | Accepted direction: OS-native credential store, opaque DB references only, no plaintext fallback; adapter/compatibility/recovery evidence pending | Setup, integrations, backup/restore | Product + Security/Privacy |
+| DEC-003 | Operational store, driver, supported OS/runtime, migration and restore | Accepted direction: one local SQLite WAL store with `better-sqlite3` on Node 22; no dual writers; compatibility and recovery evidence pending | Durable plans/runs, migration, restore | Architecture + storage owner |
 | DEC-004 | Regional holiday and leave ownership/source of truth | Explicit local records; unresolved member calendar blocks automation | Calendar/automation | Product + HR/operations owner |
 | DEC-005 | Audit/employee-data retention, legal hold, export and deletion | No destructive purge until policy/approval; no claim of encrypted retention | Audit/export/privacy | Privacy/security/legal owner |
 | DEC-006 | Notification recipients and minimum payload | Disabled; synthetic test only until approved | Notifications | Product + channel owner |
-| DEC-007 | Project/connection count and scale envelope | One project and bounded roster are proposals; validate real workload | Release capacity | Product + Azure admin |
+| DEC-007 | Project/connection count and scale envelope | Accepted first-release direction: one configured connection/project and bounded roster/date/action scope; validate real workload | Release capacity | Product + Azure admin |
 | DEC-008 | AI provider/hosting/data-processing approval, if enabled later | AI capability disabled | AI summaries/recommendations | Security + privacy + product |
 | DEC-009 | Local backup cadence, recovery objective and support expectations | No hosted SLA; recovery objectives require approval | Local data recovery | Product + local operations owner |
 | DEC-010 | Browser/OS/accessibility compatibility matrix | No compatibility or WCAG claims until approved and audited | Frontend release | Product + accessibility QA |
-| DEC-011 | Product audience, deployment topology, and operator/accountability model | Local single-operator is a recommendation only; do not remove auth or expose a listener until approved | Authentication, authorization, UI, release packaging | Product + Security + Operations |
+| DEC-011 | Product audience, deployment topology, and operator/accountability model | Accepted for first release: local single-operator, loopback-only; do not remove current auth or change listener behavior until the replacement boundary is tested atomically | Authentication, authorization, UI, release packaging | Product + Security + Operations |
 | DEC-012 | Operational-data and backup/export encryption, key ownership, recovery | Recommend OS full-disk encryption and encrypted backups/exports; file permissions alone are insufficient | Data storage, exports, restore, release | Security + Privacy + Operations |
 | DEC-013 | Product name/brand | 3in1 Task Studio is an internal working name only | External launch and user-facing materials | Product |
-| DEC-014 | Runtime/framework and architecture direction | Current Node/TypeScript/Express/React modular-monolith stack is a recommendation, not an accepted decision | Runtime, frontend, packaging, security and long-term support | Architecture + Product |
+| DEC-014 | Runtime/framework and architecture direction | Accepted implementation baseline: Node 22, TypeScript, Express 5, React 19, Vite, modular monolith and ports/adapters; support/security/versions remain evidence | Runtime, frontend, packaging, security and long-term support | Architecture + Product |
 
 No implementation assumption should be made from the blank/default values of these decisions.
 
@@ -198,6 +198,6 @@ This boundary check is audit evidence only; it is not a production, release, bui
 | Testability and release gates | QA/release owner | Pending |
 | Documentation completeness and authority | Product + architecture | Pending phase approval |
 
-- **Final documentation status:** Proposed blueprint ready for stakeholder review; not approved or implementation-ready until blocking decisions and sign-offs are recorded.
-- **Implementation status:** Blocked until approval is recorded.
-- **Deployment status:** No deployment profile is approved. The local-only profile is a proposal; hosted/remote scope requires a separate target design. Release gates and reviewer approvals remain open.
+- **Final documentation status:** DEC-002/003/007/011/014 direction is approved and recorded in ADRs; compatibility/recovery/tenant/privacy decisions and sign-offs remain open.
+- **Implementation status:** Runtime work may begin only under a frozen implementation-start SHA, exact package write allowlist, named failing tests, validators, and relevant reviewer approval.
+- **Deployment status:** Local-only, `127.0.0.1` single-operator is the selected first-release direction. Hosted/remote scope remains a separate design. Release gates and cross-functional reviewer approvals remain open.

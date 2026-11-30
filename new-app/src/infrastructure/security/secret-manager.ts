@@ -1,3 +1,4 @@
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ISecretManager, SecretItem } from '../../domain/ports/secret-manager.js';
@@ -331,11 +332,109 @@ export class EnvSecretManager implements ISecretManager {
   }
 }
 
+export interface SecretCommandResult {
+  stdout: string;
+  stderr: string;
+}
+
+export type SecretCommandRunner = (
+  command: string,
+  args: string[]
+) => Promise<SecretCommandResult>;
+
+const KEYCHAIN_SERVICE = 'com.workops.3in1-task-studio';
+
+const defaultSecretCommandRunner: SecretCommandRunner = (command, args) =>
+  new Promise((resolve, reject) => {
+    execFile(command, args, { encoding: 'utf8' }, (error, stdout, stderr) => {
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve({ stdout, stderr });
+    });
+  });
+
+export class MacKeychainSecretManager implements ISecretManager {
+  constructor(private readonly options: { runner?: SecretCommandRunner; service?: string } = {}) {}
+
+  private get runner(): SecretCommandRunner {
+    return this.options.runner || defaultSecretCommandRunner;
+  }
+
+  async getSecret(secretName: string): Promise<string> {
+    try {
+      const result = await this.runner('/usr/bin/security', [
+        'find-generic-password',
+        '-s', this.options.service || KEYCHAIN_SERVICE,
+        '-a', secretName,
+        '-w',
+      ]);
+      const value = result.stdout.replace(/[\r\n]+$/, '');
+      if (!value) throw new SecretNotFoundException(secretName);
+      return value;
+    } catch (error: unknown) {
+      if (error instanceof SecretNotFoundException) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      if (/could not be found|could not find|item not found/i.test(message)) {
+        throw new SecretNotFoundException(secretName);
+      }
+      throw new SecretVaultUnreachableException('macOS Keychain is unavailable or locked');
+    }
+  }
+
+  async getOptionalSecret(secretName: string): Promise<string | undefined> {
+    try {
+      return await this.getSecret(secretName);
+    } catch (error: unknown) {
+      if (error instanceof SecretNotFoundException) return undefined;
+      throw error;
+    }
+  }
+
+  async setSecret(secretName: string, value: string): Promise<void> {
+    if (!value) throw new Error('Secret value must not be empty');
+    try {
+      await this.runner('/usr/bin/security', [
+        'add-generic-password',
+        '-U',
+        '-s', this.options.service || KEYCHAIN_SERVICE,
+        '-a', secretName,
+        '-w', value,
+      ]);
+    } catch {
+      throw new SecretVaultUnreachableException(
+        'OS credential vault update failed; the credential was not saved.'
+      );
+    }
+  }
+
+  async rotateSecret(secretName: string, newValue: string): Promise<void> {
+    await this.setSecret(secretName, newValue);
+  }
+
+  async validateRequiredSecrets(requiredSecretNames: string[]): Promise<boolean> {
+    for (const name of requiredSecretNames) await this.getSecret(name);
+    return true;
+  }
+
+  async checkHealth(): Promise<{ healthy: boolean; error?: string }> {
+    try {
+      await this.runner('/usr/bin/security', ['help']);
+      return { healthy: true };
+    } catch {
+      return { healthy: false, error: 'macOS Keychain command is unavailable' };
+    }
+  }
+}
+
 export interface SecretManagerOptions {
   vaultUrl?: string;
   k8sMountPath?: string;
   env?: NodeJS.ProcessEnv;
   initialSecrets?: Record<string, string | SecretItem>;
+  platform?: NodeJS.Platform;
+  runner?: SecretCommandRunner;
 }
 
 /**
@@ -347,10 +446,18 @@ export function createSecretManager(options: SecretManagerOptions = {}): ISecret
     return new AzureKeyVaultSecretManager(vaultUrl, { initialSecrets: options.initialSecrets });
   }
 
+  const selectedPlatform = options.platform || process.platform;
+  if (options.platform === 'darwin' || (process.env.NODE_ENV !== 'test' && selectedPlatform === 'darwin')) {
+    return new MacKeychainSecretManager({ runner: options.runner });
+  }
+
   const k8sMount = options.k8sMountPath || (fs.existsSync('/var/run/secrets/workops') ? '/var/run/secrets/workops' : undefined);
   if (k8sMount) {
     return new KubernetesSecretManager(k8sMount);
   }
 
+  if (process.env.NODE_ENV !== 'test') {
+    throw new Error('No supported OS credential vault adapter is configured for this platform.');
+  }
   return new EnvSecretManager(options.env || process.env);
 }

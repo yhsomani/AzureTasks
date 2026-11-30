@@ -211,7 +211,7 @@ export class MigrationService {
           const role = person.role || 'Developer';
           const pod = person.pod || null;
           const titlePrefix = person.titlePrefix || person.title_prefix || null;
-          const autoCloseEnabled = person.autoCloseEnabled !== false ? 1 : 0;
+          const autoCloseEnabled = person.actionConsents?.close === true || person.autoCloseEnabled === true ? 1 : 0;
           const enabled = person.enabled !== false ? 1 : 0;
           const sourceTaskId = person.sourceTaskId ? Number(person.sourceTaskId) : null;
           const githubUsername = person.githubUsername || null;

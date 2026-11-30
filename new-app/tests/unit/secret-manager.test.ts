@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AzureKeyVaultSecretManager,
   KubernetesSecretManager,
+  MacKeychainSecretManager,
   EnvSecretManager,
   createSecretManager,
   checkKeyVaultHealth,
@@ -124,6 +125,38 @@ describe('Milestone 4 — Feature 27: External Secret Management', () => {
     });
   });
 
+  describe('MacKeychainSecretManager', () => {
+    it('stores and retrieves secrets through the OS keychain command boundary', async () => {
+      const values = new Map<string, string>();
+      const runner = async (_command: string, args: string[]) => {
+        if (args[0] === 'add-generic-password') {
+          values.set(args[args.indexOf('-a') + 1], args[args.indexOf('-w') + 1]);
+          return { stdout: '', stderr: '' };
+        }
+        const value = values.get(args[args.indexOf('-a') + 1]);
+        if (!value) throw new Error('could not find item');
+        return { stdout: `${value}\n`, stderr: '' };
+      };
+      const manager = new MacKeychainSecretManager({ runner });
+
+      await manager.setSecret('AZURE_DEVOPS_PAT', 'fixture-secret');
+      await expect(manager.getSecret('AZURE_DEVOPS_PAT')).resolves.toBe('fixture-secret');
+      await expect(manager.getOptionalSecret('MISSING')).resolves.toBeUndefined();
+    });
+
+    it('redacts secret values from keychain command failures', async () => {
+      const value = 'credential-never-returned';
+      const manager = new MacKeychainSecretManager({
+        runner: async () => { throw new Error(`security add -w ${value} failed`); },
+      });
+
+      await expect(manager.setSecret('AZURE_DEVOPS_PAT', value)).rejects.toThrow(
+        'OS credential vault update failed; the credential was not saved.'
+      );
+      await expect(manager.setSecret('AZURE_DEVOPS_PAT', value)).rejects.not.toThrow(value);
+    });
+  });
+
   describe('EnvSecretManager', () => {
     it('retrieves secrets from environment dictionary', async () => {
       const manager = new EnvSecretManager({ TEST_ENV_VAR: 'env-val-123' });
@@ -145,9 +178,15 @@ describe('Milestone 4 — Feature 27: External Secret Management', () => {
       expect(manager).toBeInstanceOf(AzureKeyVaultSecretManager);
     });
 
-    it('falls back to EnvSecretManager when no external secret provider configured', () => {
-      const manager = createSecretManager();
+    it('uses EnvSecretManager in test composition', () => {
+      const manager = createSecretManager({ env: {} });
       expect(manager).toBeInstanceOf(EnvSecretManager);
+    });
+
+    it('selects the native macOS vault when explicitly configured', () => {
+      const runner = async () => ({ stdout: '', stderr: '' });
+      const manager = createSecretManager({ platform: 'darwin', runner });
+      expect(manager).toBeInstanceOf(MacKeychainSecretManager);
     });
   });
 

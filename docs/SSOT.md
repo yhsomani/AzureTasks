@@ -4,11 +4,11 @@
 |---|---|
 | Document ID | SSOT-001 |
 | Product | 3in1 Task Studio (working title) / AzureTasks |
-| Plan version | 2.2 |
-| Reassessment date | 2026-11-28 |
-| Status | Proposed product blueprint; explicit documentation review is pending. Implementation is not approved. This is not a release certification. |
+| Plan version | 2.3 |
+| Reassessment date | 2026-11-30 |
+| Status | DEC-002/003/007/011/014 are accepted for the first-release direction in ADR-0001–0005. Package-specific activation, evidence commands, remaining security/privacy/tenant decisions, and release approval are still required. This is not a release certification. |
 
-This document defines the proposed target product and its requirements. The earlier draft described local-only access and plaintext database token storage as user-approved decisions, but this reassessment found no traceable approval record in the current request or maintained decision register. This version therefore treats those choices, the single-project envelope, and the SQLite deployment profile as recommendations pending explicit review; they are not implementation authorization. The source audit is in [CURRENT_STATE_AUDIT.md](./CURRENT_STATE_AUDIT.md), and validation/approval gates are in [VALIDATION_AND_READINESS.md](./VALIDATION_AND_READINESS.md). Historical reports remain under [archive/](./archive/) as non-normative evidence.
+This document defines the target product and its requirements. On 2026-11-30, the requesting user approved the first-release direction for DEC-002 (OS-native provider-secret vault), DEC-003 (one local SQLite WAL operational store using `better-sqlite3` on the Node 22 baseline), and DEC-011 (local single-operator, loopback-only operation); the dated records are in [the ADR index](./adr/README.md). Plaintext database token storage is not approved. The single-project/connection envelope (DEC-007) and runtime/framework baseline (DEC-014) are accepted in ADR-0004–0005. Package-specific activation, exact-SHA evidence, remaining security/privacy/tenant decisions, and cross-functional/release approvals still gate implementation and release claims. The source audit is in [CURRENT_STATE_AUDIT.md](./CURRENT_STATE_AUDIT.md), and validation/approval gates are in [VALIDATION_AND_READINESS.md](./VALIDATION_AND_READINESS.md). Historical reports remain under [archive/](./archive/) as non-normative evidence.
 
 All implementation-status statements in this file are historical or target-labeled observations, never a release claim. Test counts, screenshots, local checks, and implementation reports are valid only for the exact artifact and scope that produced them. Local release acceptance requires the gates in section 20.
 
@@ -23,7 +23,7 @@ All implementation-status statements in this file are historical or target-label
 
 Historical implementation checkpoints are retained in section 28 as evidence snapshots. They do not authorize implementation during this documentation phase.
 
-> **2026-11-29 audit note:** [PROJECT_GAP_REGISTER.md](./PROJECT_GAP_REGISTER.md) records factual/current-state contradictions that require reconciliation without changing target behavior implicitly. In particular GAP-001–006 and GAP-074–075 identify JSON-vs-SQL evidence, credential restoration, DEC-002/003/007/011 profile assumptions, duplicate canonical contracts, and the incomplete shared/notification branches. These are proposals for owner review, not approved SSOT amendments.
+> **2026-11-29 audit note:** [PROJECT_GAP_REGISTER.md](./PROJECT_GAP_REGISTER.md) records contradictions that require reconciliation without changing target behavior implicitly. GAP-001–006 and GAP-074–075 identify JSON-vs-SQL evidence, credential restoration, profile assumptions, duplicate canonical contracts, and incomplete shared/notification branches. ADR-0001–0003 now resolve only the DEC-002/003/011 direction; the factual corrections, remaining decisions, and compatibility evidence are still tracked separately.
 
 ## 1. Authority and Evidence
 
@@ -56,17 +56,17 @@ Sections 22-26 elaborate the earlier requirements; they do not bypass local-boun
 
 ## 2. Target Design Recommendations and Invariants
 
-The recommendations below are a concrete design baseline, not settled product decisions. DEC-002, DEC-003, DEC-007, DEC-011, and DEC-014 in section 21 require explicit owner approval before implementation. The scope/privacy invariants in items 2-4 and 10 remain required regardless of deployment choice.
+The recommendations below are the accepted first-release design baseline. DEC-002/003/007/011/014 are recorded in dated ADRs; package activation and the ADR evidence gates still apply. The scope/privacy invariants in items 2-4 and 10 remain required.
 
 1. **Architecture recommendation:** retain Node.js 22+, TypeScript, Express 5, ports/adapters, and pure domain rules; refactor incrementally rather than rewrite the backend wholesale. Confirm stack/module support under DEC-014 and platform/runtime support under DEC-003/DEC-011.
 2. Preserve explicit scope, independent remote read-back, conservative date/identity matching, safe relation copying, and non-replay of ambiguous remote writes.
 3. Use a server-owned, versioned plan and durable execution/reconciliation workflow for every mutation entry point.
 4. Make automatic creation, activation, and closure separate, disabled-by-default policies. Missing, invalid, or unavailable policy never grants permission.
 5. **UI recommendation:** retain the existing UI as a migration shell; modularize it around explicit screen states and a shared accessible component contract before considering a framework migration.
-6. **Deployment recommendation (DEC-011 pending):** a local, single-operator install with a loopback-only HTTP service is the lowest-complexity safe v1 profile. Hosted, shared, or non-loopback access must not be enabled without an approved authentication, authorization, privacy, and operations design.
-7. If DEC-011 approves the local-only profile, one Local Operator has all application functions; there are no app accounts or role tiers. OS identity is not individual audit attribution. If shared access is required, this access model is invalid and must be redesigned before implementation.
-8. **Credential recommendation (DEC-002 pending):** store provider secrets in an OS-native credential store and only opaque references/status in the operational database. Do not silently fall back to plaintext database, JSON, `.env`, or browser storage. A different custody model requires explicit security/privacy approval and release evidence.
-9. **Storage recommendation (DEC-003 pending):** use one transactional operational database per installation. On first run create it if absent; when present, open and migrate that same database. Never silently replace a corrupt/incompatible database with an empty one or use an ephemeral fallback. Database files, sidecars, and backups must never be committed or pushed.
+6. **Deployment decision (DEC-011, accepted 2026-11-30):** the first release is a local, single-operator install with a loopback-only HTTP service. Hosted, shared, or non-loopback access requires a new approved authentication, authorization, privacy, and operations design.
+7. Under the approved local profile, one Local Operator has all application functions; there are no app accounts or role tiers. OS identity is not individual audit attribution. Shared access requires a separate target design.
+8. **Credential decision (DEC-002, accepted 2026-11-30):** store provider secrets in an OS-native credential store and only opaque references/status in the operational database. Do not silently fall back to plaintext database, JSON, `.env`, or browser storage. Supported vault platforms and all recovery/failure evidence remain release gates.
+9. **Storage decision (DEC-003, accepted 2026-11-30):** use one `better-sqlite3` SQLite WAL operational database per local installation on the approved Node 22 baseline. On first run create it if absent; when present, open and migrate that exact database. Never silently replace, reset, or fall back from a corrupt/incompatible database. Database files, sidecars, and backups must never be committed or pushed.
 10. Prefer honest unknown/partial/stale results over fabricated zeroes, productivity scores, or inferred working hours.
 
 ## 3. Product Vision and Boundaries
@@ -97,7 +97,7 @@ The following is a bounded first-release recommendation, not an approved scope. 
 - Proposed first release: one organization/project per installation, one OS user/operator, loopback-only browser service, up to 100 enabled roster members; normal interactive scope 20 members by 31 days. Split larger scopes explicitly and preserve completeness metadata.
 - Preserve daily series copying, planned work dates, per-person sources, selected relation copying, ad-hoc tasks, lifecycle transitions, GitHub evidence, optional automation, audit, exports, CLI, and read-only preflights.
 - Add calendar exceptions, per-member planned hours, tenant capability mapping, immutable plans, durable recovery, policy management, and scoped notifications.
-- Under the proposed local profile, hosted/shared use, remote browser access, and multi-host operation are excluded. If any is required, define an authenticated deployment architecture before exposure. No native mobile app, ML forecasting, bidirectional GitHub/Jira sync, binary attachment copying, child-item cloning, or unattended deletion is included in the proposed first release.
+- Under the accepted local profile, hosted/shared use, remote browser access, and multi-host operation are excluded. If any is required, define an authenticated deployment architecture before exposure. No native mobile app, ML forecasting, bidirectional GitHub/Jira sync, binary attachment copying, child-item cloning, or unattended deletion is included in the proposed first release.
 - Responsive web is the mobile product. Do not retain desktop-only critical workflows.
 
 ## 4. Current-State Assessment
@@ -139,7 +139,7 @@ Tests asserting invented fallback dates/hours must change with the product contr
 | A10 | Relation copying sends one batched PATCH; a failure is reported as unverified/failed and is not replayed as individual PATCHes. Repair reads the target fresh and verifies required links before updating the journal. | Preserve no-replay behavior; make remote ambiguity and repair intent durable and operation-scoped through the plan/run protocol. | P0 |
 | A11 | Azure transport has bounded request handling; [client.ts](../new-app/src/infrastructure/azure/client.ts) | Preserve no-write-replay behavior and verify every application-level fallback/reconciliation path against the same rule | P0 |
 | A12 | Scheduler timers/checkpoints are process-local/config-backed; fresh configuration defaults `autoClose` and `autoActive` false. Per-member activation still shares `autoCloseEnabled`, and no durable occurrence ledger is present. | Preserve off-by-default behavior; split permissions and persist unique policy-version occurrences before dispatch. | P0 |
-| A13 | Current server code includes Basic operator/viewer credentials, Entra/OIDC middleware, origin/TLS checks, security headers, and a tenant guard. The frontend `useSession` catch path sets an authenticated admin-like session. These are legacy implementation facts; deployment behavior is unverified. | Proposed local profile: single operator, no app login/roles, hard loopback-only binding, strict Origin/Fetch Metadata/CSRF checks, and no public ingress. DEC-011 must approve this before removing existing access controls; any shared/non-loopback mode requires its own approved authentication design. | P0 |
+| A13 | Current server code includes Basic operator/viewer credentials, Entra/OIDC middleware, origin/TLS checks, security headers, and a tenant guard. The frontend `useSession` catch path sets an authenticated admin-like session. These are legacy implementation facts; deployment behavior is unverified. | Accepted local target: single operator, no app login/roles, hard loopback-only binding, strict request-class/Fetch Metadata/CSRF checks, and no public ingress. ADR-0001 selects this boundary, but existing controls are removed only after W08 replacement tests; shared/non-loopback requires a separate design. | P0 |
 | A14 | Rate limits are IP-based and in-memory. The current auth limiter covers `/auth`, login, and callback paths (not `/api/session`); bulk limiting uses an explicit POST route set plus `bulk`/`batch` path matching. | Remove login-failure/account quotas with the login system; retain bounded request/concurrency/operation limits against local runaway loops and validate origin/host boundary. | P0 |
 | A15 | React 19/TypeScript SPA has four workspace components and hash routing. Navigation lists a subset; direct hash routes also accept `burndown`, `lifecycle`, and `sprint-progress`. `burndown`/`lifecycle` render the Explorer-style team view, and `sprint-progress` falls through to the combined delivery view rather than a dedicated screen. Browser GET cache has a 10-second TTL but no size or connection/database bound. | Preserve useful current workspace behavior; implement the target screen contracts or remove noncanonical destinations, add bounded/scope-keyed caching, and explicitly test states. | P1 |
 | A16 | GitHub PR/commit fetching and identity resolution; [../src/infrastructure/github/github-client.ts](../new-app/src/infrastructure/github/github-client.ts) | Preserve read-only evidence; explicit identity verification, bounded paging, separate degraded state | P1 |
@@ -167,7 +167,7 @@ Tests asserting invented fallback dates/hours must change with the product contr
 | CLI serve/plan/run/daemon/repair/close-today/help | Parser observed | Strict argument errors, same policies and outcomes as API; activation CLI added only with safe lifecycle support |
 | Holiday/leave/per-member hours | Not represented in inspected person model | Add shared eligibility service and planned capacity; no inferred actual effort |
 | Sprint assignment, CSV roster import, snapshots, notifications | Not established as end-to-end capabilities | Add in later work packages with previews, validation, versioning and delivery evidence |
-| Login/roles, hosted access, multiple projects, distributed jobs | Current login/role code exists; the proposed local profile would not retain app roles | DEC-011/DEC-007 decide access and project scope. Do not remove login/roles without approval and a tested replacement boundary. |
+| Login/roles, hosted access, multiple projects, distributed jobs | Current login/role code exists; accepted ADR-0001 does not retain app roles | DEC-011 selects local access and DEC-007 selects one connection/project. Do not remove login/roles without the tested replacement boundary. |
 
 ## 5. Non-Negotiable Domain Contract
 
@@ -204,7 +204,7 @@ Tenant metadata defines allowed states, required fields and transitions; do not 
 
 | ID | Journey and ordered flow | Success and recovery contract |
 |---|---|---|
-| J01 | Open the approved app origin -> initialize/open the approved local store -> configure connection/credentials -> read-only schema/identity checks -> roster/source review -> Explorer | Database bootstrap fails closed on corruption/migration errors; optional GitHub can be skipped; no scheduler starts during setup. If DEC-011 selects local-only, use loopback origin and the approved local credential boundary. |
+| J01 | Open the approved app origin -> initialize/open the approved local store -> configure connection/credentials -> read-only schema/identity checks -> roster/source review -> Explorer | Database bootstrap fails closed on corruption/migration errors; optional GitHub can be skipped; no scheduler starts during setup. Use the accepted loopback origin and local credential boundary once W01/W05 implement and test them. |
 | J02 | Overview exception -> Explorer member/date filters -> inspect task/source/date evidence -> choose exact gaps -> preview | Unknown data cannot render as missing; zero selection is a deliberate empty selection |
 | J03 | Planner scope/window -> fetch complete source/duplicates -> immutable plan -> field/link review -> confirm -> run -> results | Execute exactly approved ready actions; no silent expansion; partial/uncertain rows link to recovery |
 | J04 | Explorer empty cell -> ad-hoc source/title/estimate review -> single-action plan -> confirm -> read-back | Exactly one person/date; existing duplicate or source change blocks; failed submission preserves edits |
@@ -231,7 +231,7 @@ Header shows product name, connection/project, work timezone, local data status,
 
 | ID | Screen | Required content and controls | Specific states and acceptance |
 |---|---|---|---|
-| S01 | Local setup/connection health (if DEC-011 approves local profile) | Database status, Azure/GitHub connection metadata, credential-vault configured/edit/delete controls, schema map, read-only identity/source checks | Database absent/creating/ready/corrupt, vault unavailable/locked, unconfigured, checking, incompatible, denied, ready, GitHub degraded; retry failed step without restarting validated steps |
+| S01 | Local setup/connection health (accepted DEC-011 profile) | Database status, Azure/GitHub connection metadata, credential-vault configured/edit/delete controls, schema map, read-only identity/source checks | Database absent/creating/ready/corrupt, vault unavailable/locked, unconfigured, checking, incompatible, denied, ready, GitHub degraded; retry failed step without restarting validated steps |
 | S02 | Overview (`dashboard`) | Compact health strip; exceptions sorted by blocked/unknown/duplicate/missing; reviewed next action; recent runs; secondary activity totals | Each metric has date/scope/source and completeness; clicking an exception preserves filters; no hero illustration or unsupported insight |
 | S03 | My Work (`mywork`) | Member selector, workday/range, task state/links, date evidence, recorded hours, PR context | No selection, disabled member, empty, stale, upstream failure; selected roster member is a data scope, not an application login |
 | S04 | Explorer (`explorer`) | Presets/custom dates, searchable member selection, matrix/list mode, status/series filters, freshness, selected-gap count | Complete/partial/unknown cells, duplicate expansion, holiday/leave indicators; keyboard-operable task details; review gaps carries exact cells |
@@ -343,7 +343,7 @@ Target modules: local database/bootstrap, connections/capabilities, integration 
 
 ### 9.2 Storage Decision
 
-Proposed default: use `new-app/data/workops.db` as the per-install operational source of truth, subject to DEC-003 approval. At startup, check whether this file exists: create/initialize it with safe defaults when absent; if present, open that exact file and apply supported forward migrations. If the main file is absent but WAL/SHM, backup, or migration artifacts exist, stop and preserve them for recovery rather than initializing an empty database. Never silently replace, reset, or fall back from an existing unreadable database. SQLite WAL uses a maintained Node 22-compatible driver, prepared statements, schema migrations, foreign keys, transactions and busy timeout. Select/pin the supported driver and OS envelope in W05 after installation, migration, and restore tests. Do not use experimental runtime SQLite APIs silently. Under the local profile, one writer service only; no NFS/shared-volume SQLite, hosted storage, or second scheduler process.
+Accepted local default under ADR-0003: use `new-app/data/workops.db` as the per-install operational source of truth, subject to the W05 compatibility, migration, restore, and supported-platform evidence gates. At startup, check whether this file exists: create/initialize it with safe defaults when absent; if present, open that exact file and apply supported forward migrations. If the main file is absent but WAL/SHM, backup, or migration artifacts exist, stop and preserve them for recovery rather than initializing an empty database. Never silently replace, reset, or fall back from an existing unreadable database. SQLite WAL uses a maintained Node 22-compatible driver, prepared statements, schema migrations, foreign keys, transactions and busy timeout. Select/pin the supported driver and OS envelope in W05 after installation, migration, and restore tests. Do not use experimental runtime SQLite APIs silently. Under the local profile, one writer service only; no NFS/shared-volume SQLite, hosted storage, or second scheduler process.
 
 Reason: durable intents, idempotency, indexed runs, versioned policy, credential references and outbox need transactions that independently rewritten JSON arrays cannot provide. Before migration, export/import only approved non-secret configuration; never put tokens in JSON, and never run dual independent writers.
 
@@ -370,7 +370,7 @@ Typed enums distinguish `remoteOutcome`, `verificationStatus` and `auditStatus`;
 
 ### 10.1 Immutable Plan
 
-1. Enforce the approved deployment trust boundary (loopback/Host/Origin/CSRF for the proposed local profile) and explicit operation scope; writes never expand omitted/empty lists to all. The no-login/no-role model applies only if DEC-011 approves it.
+1. Enforce the accepted deployment trust boundary (loopback plus exact Host, request-class Origin, Fetch Metadata, and CSRF checks) and explicit operation scope; writes never expand omitted/empty lists to all. The no-login/no-role target applies under ADR-0001 after its replacement boundary passes.
 2. Resolve identity, tenant capability, eligibility and source/date evidence. Fetch all expected IDs; truncation or missing read-back coverage blocks the affected plan.
 3. Generate one deterministic action list for UI, CLI and scheduler. Plans expire after five minutes by default, sooner on configuration/policy changes or workday rollover.
 4. Persist the plan and hash server-side. Confirmation sends plan ID/hash, explicit selected ready action IDs, and idempotency key, not client-reconstructed patch bodies.
@@ -442,11 +442,11 @@ CLI target: `plan --kind ... --person ... --from ... --to ... --json`; `execute 
 
 ## 13. Security, Privacy and Governance
 
-### 13.1 Proposed Local Operator and Access Model
+### 13.1 Accepted Local Operator and Access Model
 
-This is the recommended profile only; deployment and operator scope remain pending DEC-011. Do not remove the current access controls or ship a no-login server until that decision is approved and the selected boundary is implemented and tested.
+This is the accepted first-release profile under ADR-0001. Do not remove the current access controls or ship a no-login server until the selected replacement boundary is implemented and tested atomically.
 
-- If DEC-011 approves local-only, the sole application persona is Local Operator. There is then no app login, application user table, session, password, viewer/admin/lead/developer access role, role matrix, per-user permission, or role-gated navigation.
+- In the local profile, the sole application persona is Local Operator. There is no app login, application user table, session, password, viewer/admin/lead/developer access role, role matrix, per-user permission, or role-gated navigation in the target.
 - The Local Operator can inspect all configured project data, manage the roster/calendar/policies, add/replace/delete integration tokens, create/activate/close/repair tasks through the reviewed plan/run process, inspect/export local audit data, and maintain backups.
 - Domain safety rules still apply uniformly to every operation: explicit scope, immutable plan, version/revision checks, confirmation, policy/consent rules for unattended jobs, no ambiguous-write replay, and durable audit. These are operation/data safeguards, not user roles.
 - Under that profile, every local operation is attributed to the constant actor `local_operator` and the local installation ID. Do not claim individual human attribution or use Azure organizational job roles, pod, or team membership as application permissions.
@@ -454,11 +454,11 @@ This is the recommended profile only; deployment and operator scope remain pendi
 
 ### 13.2 Required Local-Only Controls
 
-These controls apply if DEC-011 approves the local-only profile. They are not a substitute for an authenticated design if shared or remote access is selected.
+These controls apply to the accepted DEC-011 local-only profile. They are not a substitute for an authenticated design if a future shared or remote profile is approved.
 
 - Bind only to numeric IPv4 loopback `127.0.0.1`; reject wildcard, LAN, public, proxy-forwarded, or non-loopback binding. Do not expose an ingress, tunnel, or remote desktop port as a supported deployment. A future remote mode requires a new security design with authentication before it can ship.
-- Enforce exact Host and same-origin checks, `Origin`/Fetch Metadata validation, and a random per-process `X-Local-CSRF` nonce for every state-changing browser request. Deliver the nonce only in the same-origin bootstrap response, never in a URL or persistent browser storage. Disable CORS; browser requests without the exact canonical Origin, `Sec-Fetch-Site: same-origin`, and nonce are rejected. Reject DNS-rebinding/foreign-host requests even though the app has no user login. The UI and API are available only from the same local origin.
-- If DEC-003 approves the proposed local SQLite profile, keep operational state at `new-app/data/workops.db`. Create `new-app/data/` with owner-only permissions (POSIX mode 0700); create database, WAL, SHM, temporary files, backups and exports with owner-only permissions (POSIX mode 0600). On Windows, apply an ACL restricted to the current OS user. Verify permissions at startup and fail closed if they cannot be secured.
+- Enforce the canonical request-class contract in §32.11: bootstrap and public static assets use the narrow exact-Host/same-origin Fetch Metadata exceptions required to load the application; protected JSON/SSE requests use the process nonce and accepted Origin behavior for forbidden/omitted browser headers; all state-changing browser requests require `X-Local-CSRF`. Deliver the nonce only in the same-origin bootstrap response, never in a URL or persistent browser storage. Disable CORS and reject foreign-site/foreign-host requests. The UI and API remain available only from the same local origin, with no application login.
+- Under accepted ADR-0003, keep operational state at `new-app/data/workops.db`. Create `new-app/data/` with owner-only permissions (POSIX mode 0700); create database, WAL, SHM, temporary files, backups and exports with owner-only permissions (POSIX mode 0600). On Windows, apply an ACL restricted to the current OS user. Verify permissions at startup and fail closed if they cannot be secured.
 - Store Azure DevOps, GitHub, and notification-provider secrets in the OS-native credential store behind a typed credential-vault port. The operational database stores only opaque references and non-secret status. There is no plaintext database/JSON/`.env`/browser-storage fallback. If the OS credential store is unavailable or locked, dependent integrations remain unavailable and writes are blocked. Confirm supported OS/keychain behavior and recovery under DEC-002 before implementation.
 - Approve operational-data at-rest protection under DEC-012. The recommended baseline is enforced OS full-disk encryption plus owner-only file access, and encrypted backup/export handling with documented key recovery. Do not claim that SQLite file permissions alone provide encryption; do not ship backup/restore behavior until the selected scheme and recovery path are tested.
 - Token add/replace is write-only: input is sent once over the approved local origin, value is stored in the OS credential store, and subsequent reads show only `configured`, provider, last-updated time, and non-sensitive validation status. The operator can replace or delete a token. Never return the stored value, log it, export it, put it in a URL, or include it in a plan/audit payload. Revoke lost/replaced provider tokens.
@@ -504,13 +504,13 @@ Hosted, shared, multi-host or non-loopback operation is outside the product targ
 
 ## 15. Reliability and Local Operations
 
-- Local-profile health separates process alive, local storage ready, Azure ready and optional GitHub/channel degraded. Cache readiness briefly; if DEC-011 selects local-only, bind only to loopback and do not expose a public health endpoint.
+- Local-profile health separates process alive, local storage ready, Azure ready and optional GitHub/channel degraded. Cache readiness briefly; bind only to loopback and do not expose a public health endpoint.
 - Structured logs include request/run/action/occurrence IDs, action kind, latency, provider request ID and sanitized outcome. Metrics track unknown writes, blocked policies, audit commit failures, queue age, rate limits, completeness failures and reconciliation age.
 - Surface a persistent local warning on audit durability failure or unknown write; pause relevant automation. Alert on repeated provider-token failures, schema drift, missed occurrence, backup overdue and unhealthy readiness. Dashboard links to the affected run, not only raw logs.
 - Graceful shutdown: reject new writes -> persist pause/drain state -> stop new schedule dispatch -> finish/mark in-flight actions -> commit audit/outbox -> close SSE/timers/storage. SIGKILL and power-loss tests prove restart reconciliation, not merely `close()` behavior.
 - Release artifacts include built assets, exact SHA, schema version, dependency lock/SBOM, migration command and rollback instructions. Never bundle `workops.db`, its WAL/SHM sidecars, backups, token exports, live journals, or `.env`.
 - Before local backup/restore, stop the application and scheduler; use SQLite's online backup API rather than copying only the main file while WAL is active. Store user-created backups under the same OS-user-only permissions; no automatic off-host upload is in v1. Target local committed-run RPO is 0 for process crash; human-managed backup cadence and restore time are documented as Local Operator responsibilities, not availability guarantees.
-- Restore the exact database into a new local path, validate checksums/schema/event counts and file permissions, leave automation paused, then reconcile unfinished remote actions before resuming. Tokens are restored with the database; a restore never erases Azure changes or proves duplicate absence.
+- Restore the operational database into a new local path, validate checksums/schema/event counts/file permissions, validate each opaque credential reference against the separately restored OS vault, leave automation paused, and reconcile unfinished/post-backup remote outcomes before atomic promotion or resumption. Database restore never restores token values or erases Azure changes, and it never proves duplicate absence.
 - Rollback code only when schema compatible; otherwise restore to new state directory and reconcile all writes since backup before resuming. No destructive directory deletion or git checkout rollback recipe as the operational standard.
 - Configuration migrations are explicit, versioned and reversible through preserved export; policy rollback creates a new revision and fresh preview, not historical time travel.
 
@@ -595,7 +595,7 @@ W03 crash protocol: run the real temporary-file adapter in a child process; inst
 
 Priorities: P0 prevents unsafe changes/data loss or unreliable release; P1 completes core usable product; P2 adds operational leverage; P3 is gated scale. Effort estimates are engineering days, not promises, exclude external approvals, and require recalibration after phase 0. Suggested ownership is responsibility, not invented staffing.
 
-This roadmap is conditional planning, not implementation authorization. Obtain explicit product and reviewer approval of the SSOT and blocking decisions in §21 before starting W00. If DEC-002, DEC-003, DEC-011, DEC-012, or DEC-014 selects a different profile/stack, revise dependent packages/contracts first.
+This roadmap is partially activated: DEC-002/003/007/011/014 are accepted by dated ADRs. Runtime package work remains gated on the implementation-start SHA, exact package allowlist, named failing tests, validators, and relevant security/operations/QA approval. Changing the accepted envelope/stack requires superseding the applicable ADR and revising dependent packages before activation.
 
 ### Phase 0: Establish Trustworthy Baseline
 
@@ -613,7 +613,7 @@ Exit: a deployable safety patch with automation paused by default and truthful l
 |---|---|---|---|
 | W03 / P0 | Backend / 3-5d | Preserve the current awaited, serialized atomic-file baseline; document and prove the supported crash guarantees (including rename/directory durability) and failure retention before migrating audit/run state | Awaited record survives the explicitly tested process-crash boundary; disk errors reject caller; no dropped batch; power-loss claims are not made without filesystem evidence; E13-E15 |
 | W04 / P0 | Backend / 3-4d | Verify fresh-read bypass and mutation invalidation across every path; retain bounded cache; test relation failure reconciliation without replay; add connection-scoped cache keys before multi-connection support; depends W02 | E11/E12/E18; verification hits provider; unknown batch results do not trigger fallback writes |
-| W05 / P0 | Storage + QA / 5-8d | Subject to DEC-003, create/open the selected operational store with versioned schema, safe first-run initialization, forward migrations, and import dry-run/manifests. Add an OS-credential-vault adapter and persist references/status only; migrate approved non-secret config/policy/runs/events atomically; never import provider tokens from env/JSON; depends W03 | On first run, absent store is initialized with safe defaults; existing store is reused; sidecar-only/corruption/future-schema/permission failure stops startup without reset/fallback. The approved OS/keychain platforms and recovery behavior are verified. Token add/replace/delete works without readback; no DB/WAL/SHM/backup or token artifact is tracked by Git; count/hash reconciliation and restore round-trip pass. |
+| W05 / P0 | Storage + QA / 5-8d | Under accepted ADR-0002/0003 after W03/W04 and package activation, create/open the selected operational store with versioned schema, safe first-run initialization, forward migrations, and import dry-run/manifests. Add an OS-credential-vault adapter and persist references/status only; migrate approved non-secret config/policy/runs/events atomically; never import provider tokens from env/JSON | On first run, absent store is initialized with safe defaults; existing store is reused; sidecar-only/corruption/future-schema/permission failure stops startup without reset/fallback. The approved OS/keychain platforms and recovery behavior are verified. Token add/replace/delete works without readback; no DB/WAL/SHM/backup or token artifact is tracked by Git; count/hash reconciliation and restore round-trip pass. |
 | W06 / P0 | Domain/backend / 6-9d | Merge plan logic; persist version/hash/revisions/expiry; exact action scope; depends W02/W04/W05 | J02-J05; API/CLI/scheduler plans identical given same inputs; E01/E06-E10 |
 | W07 / P0 | Backend + QA / 6-9d | Durable run engine, idempotency, fresh read-back, uncertain state, reconciliation/cancel APIs; depends W06 | Crash at every boundary; repeated key same run; no auto replay; J09/E11-E15/E19 |
 | W08 / P0 | API/security / 4-6d | Typed DTO/schema errors, strict loopback/origin/CSRF boundary, local-operator audit context, operation-class limits, v2 adapter and composition tests; depends W01/W07 | Non-loopback/foreign-origin calls are rejected; no login/role API; token CRUD never returns token values; E21-E23 |
@@ -656,7 +656,7 @@ Exit: manual-loop acceptance completed before enabling any unattended policy; ca
 
 ### Phase 5: Enterprise/Scale, Separate Approval
 
-W23 / P3: If DEC-011 approves the local-only profile, future hosted/shared/non-loopback deployment requires a separately approved authentication/authorization and token-at-rest design. W24 / P3: multiple connections/projects with strict scope isolation. W25 / P3: PostgreSQL, job claims/fencing, leader election and shared rate limits before any multi-host rollout. Each requires a separate threat model, migration rehearsal, isolation tests and load acceptance; do not bundle them into the proposed first release.
+W23 / P3: Under accepted local-only DEC-011, future hosted/shared/non-loopback deployment requires a separately approved authentication/authorization and token-at-rest design. W24 / P3: multiple connections/projects with strict scope isolation. W25 / P3: PostgreSQL, job claims/fencing, leader election and shared rate limits before any multi-host rollout. Each requires a separate threat model, migration rehearsal, isolation tests and load acceptance; do not bundle them into the proposed first release.
 
 ### 18.1 Dependency and Sequencing Rules
 
@@ -683,11 +683,11 @@ A practical first backlog is W00, W01, W02, W03 and W04. Do not start new analyt
 - Every migrated legacy write entry point uses new domain/run contract or is disabled; composition tests cover reachable routes, CLI and scheduler.
 - No fabricated hours/actual dates, weak mutation identity matching, stale verification, ambiguous write replay or acknowledged-but-undurable audit remains.
 - S01-S13 and J01-J14 pass applicable desktop/mobile/keyboard/error-state tests; manual accessibility findings resolved or formally accepted without misclaiming WCAG conformance.
-- Rotated least-privilege provider tokens, approved credential custody, data-at-rest/backup protection, and dependency review have dated evidence. If DEC-011 selects local-only, also prove strict loopback/Host/Origin/CSRF controls and no non-loopback listener; otherwise prove the approved authentication/authorization boundary.
+- Rotated least-privilege provider tokens, approved credential custody, data-at-rest/backup protection, and dependency review have dated evidence. For accepted DEC-011, prove strict loopback/Host/Origin/CSRF controls and no non-loopback listener; shared/hosted is outside this release and requires a separate boundary.
 - Read-only tenant identity/schema/source/date verification complete; bounded staging create/repair/activate/close explicitly authorized and independently verified, with no production writes implied.
 - Crash/restart/scheduler missed-window/restore drills pass; recovery owner and emergency pause documented; rollback reconciles post-backup writes.
 - Performance budgets measured, optional GitHub/notification degradation honest, metrics and alerts operational; no unsupported 10x claims.
-- Release deployment and operator model must be explicitly approved under DEC-011. If the local-only recommendation is selected, any shared, hosted or non-loopback deployment remains a no-go until a separately approved authentication, authorization, token-protection and deployment design is implemented.
+- Release deployment and operator model follow accepted ADR-0001. Any shared, hosted or non-loopback deployment remains a no-go until a separately approved authentication, authorization, token-protection and deployment design is implemented.
 - Record accountable operator/reviewer signoff for the selected deployment profile, SHA, build/artifact hashes, database schema/version, origin, test/CI links, restore report and exceptions in the release ledger. Any unresolved safety/data-loss blocker means no-go.
 
 ### 20.2 Requirement-to-Evidence Register
@@ -713,21 +713,21 @@ The following decisions are open unless an approval record is added with approve
 | ID | Decision / required input | Recommended interim treatment and blocking gate |
 |---|---|---|
 | DEC-001 | Tenant work-item fields, states, transitions, required closure evidence, and work-hour semantics | Block incompatible writes; never invent values. Azure product owner/domain administrator approval required. |
-| DEC-002 | Provider credential custody and supported OS credential-vault behavior | Recommend OS-native vault with DB references only. No plaintext fallback. Product/Security/Privacy approval plus lock/unlock, rotation, deletion, backup/restore and failure-mode tests required. |
-| DEC-003 | Operational database, driver, supported OS/runtime matrix, migration and restore compatibility | Recommend one single-host transactional SQLite store for a local profile. No migration or dual writer until Architecture/Storage approval and compatibility proof. |
+| DEC-002 | Provider credential custody and supported OS credential-vault behavior | **Accepted 2026-11-30 for the design:** OS-native vault with opaque DB references only; no plaintext fallback. Supported OS adapter, lock/unlock, rotation, deletion, backup/restore and failure-mode evidence remain required. See [ADR-0002](./adr/0002-os-native-credential-vault.md). |
+| DEC-003 | Operational database, driver, supported OS/runtime matrix, migration and restore compatibility | **Accepted 2026-11-30 for the local direction:** one installation-anchored SQLite WAL operational store using `better-sqlite3` on the Node 22 baseline. No migration or dual writer until the W05 compatibility/restore gates pass. See [ADR-0003](./adr/0003-single-sqlite-operational-store.md). |
 | DEC-004 | Regional holiday, leave, and availability ownership/source of truth | Use explicit local records; unresolved calendars block unattended work. Product/Operations/HR approval required. |
 | DEC-005 | Retention period, legal hold, export, deletion, and employee-data handling | No automatic or manual destructive purge until Privacy/Legal/Product approval. Do not imply at-rest encryption. |
 | DEC-006 | Notification recipients, event types, and minimum payload | Disabled; synthetic tests only until channel owner approval and privacy review. |
-| DEC-007 | Connection/project count and real workload envelope | Recommend one configured project and the stated bounded roster/scope. Validate against real workload; reject/truncate never silently. Product/Azure owner approval required. |
+| DEC-007 | Connection/project count and real workload envelope | **Accepted 2026-11-30 for the first release:** one configured Azure DevOps connection/project per installation with bounded roster/date/action scope. Real workload/truncation and tenant evidence remain required. See [ADR-0004](./adr/0004-single-connection-project-envelope.md). |
 | DEC-008 | AI provider, hosting, data processing, retention, and enablement | AI remains disabled. Security/Privacy/Product approval and adversarial evidence required before optional W26. |
 | DEC-009 | Backup cadence, recovery time/objectives, and local support expectations | No hosted SLA/on-call claim. Local Operations/Product must approve recovery objectives and restore evidence. |
 | DEC-010 | Supported browser, OS, accessibility, and assistive-technology matrix | No compatibility or WCAG conformance claim until Product/Accessibility QA approve and execute the matrix. |
-| DEC-011 | Product audience, deployment topology, and operator/accountability model (local single-user vs shared/hosted) | Recommend local single-operator profile, but approval is absent. Do not remove current login/roles, expose a listener, or choose release packaging until Product/Security/Operations approve. |
+| DEC-011 | Product audience, deployment topology, and operator/accountability model (local single-user vs shared/hosted) | **Accepted 2026-11-30 for the first release:** local single-operator, `127.0.0.1`-only profile with constant `local_operator` actor. Current login/roles are removed only in the coordinated W08 cutover after boundary tests. Shared/hosted remains a separate program. See [ADR-0001](./adr/0001-local-single-operator-profile.md). |
 | DEC-012 | Operational-data and backup/export encryption, key ownership, and recovery | Recommend OS full-disk encryption plus owner-only access and encrypted backups/exports. Security/Privacy/Operations approval and tested recovery/key-loss behavior required. Permissions alone are not encryption. |
 | DEC-013 | Product name and brand | 3in1 Task Studio is an internal working name; Product approval is required before external launch. |
-| DEC-014 | Runtime/framework and architecture direction | Retaining the current Node/TypeScript/Express/React modular-monolith stack is a cost/risk recommendation only; Architecture/Product must validate support, maintainability, security, and capability fit before W00. |
+| DEC-014 | Runtime/framework and architecture direction | **Accepted 2026-11-30 for implementation:** Node 22, TypeScript, Express 5, React 19, Vite, and the modular-monolith/ports-adapters architecture. Exact versions, native dependencies, security, maintainability, and compatibility remain evidence gates. See [ADR-0005](./adr/0005-current-modular-monolith-runtime.md). |
 
-All material changes update plan version/date, decision reason, affected REQ/J/S/E/W IDs, migration and acceptance consequences. Supporting architecture/design/workflow documents are projections of this contract, not independent competing roadmaps. Deferred scope requires explicit promotion and sequencing before development. A completed ticket updates release evidence, never rewrites an unverified target as historical fact.
+All material changes update plan version/date, decision reason, affected REQ/J/S/E/W IDs, migration and acceptance consequences. The accepted DEC-002/003/007/011/014 direction is recorded in [`docs/adr/`](./adr/README.md); package activation and implementation/release evidence are still mandatory. Supporting architecture/design/workflow documents are projections of this contract, not independent competing roadmaps. Deferred scope requires explicit promotion and sequencing before development. A completed ticket updates release evidence, never rewrites an unverified target as historical fact.
 
 ## 22. Detailed Journey Execution Specifications
 
@@ -914,7 +914,7 @@ Use sentence case and literal commands. No fake smartness, confidence percentage
 
 Source inspection found Dashboard requesting status, config, scheduler, journal, all-member planning, weekly Explorer and daily GitHub data on entry; navigation also requests status. These paths can overlap. Planning and Explorer independently discover sources/candidates, and legacy per-member Explorer reads may repeat upstream work. These are identified mechanisms, not measured live latency attribution.
 
-Offline coordinator regression baseline: ten concurrent identical frontend reads produced ten transport requests; after the first slice they produce one. Five overlapping identical HTTP Explorer requests now call its use case once; a later completed request calls again. These measurements prove request-count changes under synthetic load, not a 10x live speed improvement. Dashboard all-member plan POST was removed and coverage summary uses its existing weekly Explorer response. No database latency baseline exists yet because current production persistence is JSON, not SQL.
+Offline coordinator regression baseline: ten concurrent identical frontend reads produced ten transport requests; after the first slice they produce one. Five overlapping identical HTTP Explorer requests now call its use case once; a later completed request calls again. These measurements prove request-count changes under synthetic load, not a 10x live speed improvement. Dashboard all-member plan POST was removed and coverage summary uses its existing weekly Explorer response. No database latency baseline is claimed: the 2026-11-29 evidence revision selected relational composition in `src/container.ts`, and exact-source latency must be remeasured at the implementation-start SHA.
 
 ### 25.2 Page Load Priority and Request Graph
 
@@ -966,17 +966,17 @@ The checkpoint table below is inherited historical evidence and is not a 2026-11
 | S01-S13 visual system | Preserve endpoint safety and compatible data shape | Neutral operations shell, purposeful page layouts, all state/role controls | In progress; 11 views wired in UI shell (`dashboard`, `mywork`, `explorer`, `burndown`, `planner`, `lifecycle`, `scheduler`, `people`, `calendar`, `journal`, `logs`, `settings`) |
 | J03-J05/J09 execution | Durable stored plans/runs, strict policy and fresh revision checks | Review exact diffs and durable results after reload | Planned; legacy execution is not target compliance |
 | J06-J08 models | Calendar/capacity/policies and transactional migrations | Accessible editors, impact preview, explicit enable | Planned; no placeholder controls may be presented as working features |
-| Security/release | Approved access boundary, credential custody, data protection, durable audit and restore | Setup/provider status, safe content, access controls appropriate to DEC-011 | Existing auth/role code is observed; no target access or release profile is approved yet |
+| Security/release | Implement the accepted access boundary, credential custody, remaining data protection, durable audit and restore | Setup/provider status, safe content, access controls appropriate to accepted DEC-011 | Existing auth/role code is observed; ADR-0001 selects the local target profile, but replacement-boundary and release evidence are not yet implemented |
 
 Rebuild delivery follows W00-W25 but records page/journey/API granularity. For each page add implementation SHA, tested states/roles/viewports, API contract tests, data-fetch measurement and remaining gaps. Code presence alone is not complete. A page may be visually migrated while still blocked on durable backend; record those separately. A benchmark comparing synthetic requests is not live tenant certification. Do not silently drop preserved capabilities to finish a visual milestone.
 
 ## 27. Runtime, Startup and Local Operations Contract
 
-This section defines the proposed local startup/operations contract, not the current executable behavior. It is contingent on approval of DEC-002, DEC-003, and DEC-011. Legacy `.env` setup, Basic/OIDC login, old CLI commands and file-journal procedures are preserved as non-normative history in [archive/NEW_APP_README_ARCHIVED.md](./archive/NEW_APP_README_ARCHIVED.md), [archive/OPERATIONS_ARCHIVED.md](./archive/OPERATIONS_ARCHIVED.md), and [archive/SECURITY_ARCHIVED.md](./archive/SECURITY_ARCHIVED.md). Do not use archive instructions to configure or launch the target.
+This section defines the accepted local startup/operations direction, not the current executable behavior. DEC-002, DEC-003, and DEC-011 are recorded in ADR-0001–0003; implementation and release evidence remain required. Legacy `.env` setup, Basic/OIDC login, old CLI commands and file-journal procedures are preserved as non-normative history in [archive/NEW_APP_README_ARCHIVED.md](./archive/NEW_APP_README_ARCHIVED.md), [archive/OPERATIONS_ARCHIVED.md](./archive/OPERATIONS_ARCHIVED.md), and [archive/SECURITY_ARCHIVED.md](./archive/SECURITY_ARCHIVED.md). Do not use archive instructions to configure or launch the target.
 
 ### 27.1 Local install and launch
 
-The following is the proposed install flow, conditional on approval of DEC-011 (deployment), DEC-003 (storage), and DEC-002 (credential custody). `new-app/` currently contains hosted/container artifacts as well; those are not compatible with a local-only release and must be explicitly excluded or redesigned after the deployment decision.
+The following is the target install flow for the accepted local profile; it is not implemented or release-proven yet. `new-app/` currently contains hosted/container artifacts as well; those are not compatible with a local-only release and must be explicitly excluded or redesigned after the deployment decision.
 
 ```text
 1. Clone the repository.
@@ -989,7 +989,7 @@ The following is the proposed install flow, conditional on approval of DEC-011 (
 
 For the approved local profile, development and production startup must bind only to loopback. Neither workflow may require `.env`, a shell-exported provider token, browser login, or a hosted service. The first application startup creates or opens the approved operational store before accepting API/UI requests; see §§9.2, 13.2, and 21. If the default port is busy, show an actionable local error; do not choose a LAN interface or switch to a remote host.
 
-Target CLI commands share domain safety rules with the UI: `plan` is read-only and never starts automation; `execute` requires a saved plan ID/hash and explicit confirmation; `run-status` and `reconcile` inspect existing outcomes. Unknown commands/options fail. For the proposed local profile, CLI resolves provider credentials through the same OS credential-vault adapter as the UI and must not require, create, or persist a `.env` file.
+Target CLI commands share domain safety rules with the UI: `plan` is read-only and never starts automation; `execute` requires a saved plan ID/hash and explicit confirmation; `run-status` and `reconcile` inspect existing outcomes. Unknown commands/options fail. For the accepted local profile, CLI does not open a competing operational writer and resolves provider credentials through the service/vault boundary without requiring, creating, or persisting a `.env` file.
 
 ### 27.2 Local state and recovery
 
@@ -1025,7 +1025,7 @@ The statuses below preserve the latest explicit gate assessment in the reviewed 
 | Live identities, task sources, dates, and tenant schema | Blocked | Dated read-only identity/source/date/schema evidence for the exact configured people and task type; operator review of ambiguous records and process fields |
 | Bounded Azure create, lifecycle transition, and relation repair | Blocked | Separately approved staging scope; verify loopback boundary, exact reviewed scope, fields, relations, duplicate behavior, audit record, and independent read-back; no production mutation implied |
 | Scheduler, concurrency, crash recovery, and backup restoration | Blocked | Single-host restart/missed-window/concurrent-run drills, failed checkpoint test, lock recovery, journal integrity and supervised backup/restore rehearsal |
-| Local-only operator boundary | Proposed profile only; DEC-011 approval is pending | If approved: loopback-only bind, same-origin/CSRF checks, OS account and local database permissions; otherwise establish the approved shared/hosted access boundary before release |
+| Local-only operator boundary | Accepted first-release direction under ADR-0001 | Loopback-only bind, exact Host/Origin/Fetch Metadata/CSRF boundary, OS account and local database permissions; shared/hosted requires a separate target design and is outside this release |
 | Accessibility and live data analytics | Open / blocked | Real keyboard, screen-reader, touch and viewport review; reconcile coverage/effort against real source records and expose partial/unknown data honestly |
 | Exact release SHA and sign-off | Blocked | Fresh exact-SHA gates, artifact/build hashes, storage initialization/restore evidence, accountable operator approval, and documented exceptions |
 
@@ -1079,11 +1079,11 @@ For every material change, update the SSOT first and record the affected REQ/J/S
 
 ## 32. 2026-11-27/28 Complete Product Reassessment Addendum
 
-This section reconciles the earlier target plan with source evidence and the 2026-11-28 reassessment. It is normative wherever it adds detail; it does not relax sections 2–31. Proposed deployment, storage, and credential decisions remain pending explicit approval; no decision is represented as user-approved without a traceable decision record.
+This section reconciles the earlier target plan with source evidence and the 2026-11-28 reassessment. It is normative wherever it adds detail; it does not relax sections 2–31. DEC-002/003/007/011/014 now have traceable ADR approvals, while platform, compatibility, privacy, tenant, recovery, and release evidence remains pending where listed.
 
 ### 32.1 Product hierarchy and capability decomposition
 
-All local-operator, loopback, and single-project labels below are conditional on DEC-007/DEC-011 approval. The module/behavior inventory is the proposed product scope; audience, deployment, credential custody, and data-protection decisions remain open.
+Local-operator and loopback labels follow accepted DEC-011, vault/SQLite labels follow accepted DEC-002/003, and the first-release single-project labels follow accepted DEC-007. Runtime/framework, data protection, retention, notification, and tenant/compatibility decisions remain open where separately identified.
 
 | Module | Features | Microfeatures and nanofeatures | Primary journeys/screens | Acceptance boundary |
 |---|---|---|---|---|
@@ -1108,7 +1108,7 @@ All local-operator, loopback, and single-project labels below are conditional on
 
 ```mermaid
 flowchart LR
-  LOCAL[Proposed local operator; DEC-011 pending] --> COV[Coverage / telemetry read model]
+  LOCAL[Accepted local operator profile; DEC-011] --> COV[Coverage / telemetry read model]
   COV --> PLAN[Server-owned immutable plan]
   LOCAL --> PLAN
   PLAN --> CONFIRM[Human or policy-approved confirmation]
@@ -1140,7 +1140,7 @@ flowchart LR
 | Azure projects, work items, revisions and remote identities | Azure DevOps | Product may read/cache snapshots but only writes through approved reviewed commands. Provider remains authoritative for the remote item. |
 | Pull requests, commits and repository identity | GitHub | Read-only contextual evidence; unavailable/partial results remain distinct from zero. |
 | Connection, capability mapping, task series, roster and calendar | Work-operations transactional store | Versioned, attributable local configuration. |
-| Azure DevOps/GitHub integration tokens | OS-native credential store (proposed; DEC-002 pending) | Operational database stores only opaque references/status. No secret value enters database, backup, export, logs, plan, or audit. |
+| Azure DevOps/GitHub integration tokens | OS-native credential store (accepted by ADR-0002; platform evidence pending) | Operational database stores only opaque references/status. No secret value enters database, backup, export, logs, plan, or audit. |
 | Plan, action and reviewed diffs | Work-operations transactional store | Immutable after creation; expires or becomes stale when versions change. |
 | Run, run action, remote outcome and reconciliation | Work-operations transactional store | Durable intent before dispatch; append state transitions under the constant `local_operator` actor; uncertain is persistent until resolved. |
 | Audit event and export snapshot | Work-operations audit store / protected local retention | Append-only, local-operator/run scoped, subject to local retention/legal-hold policy. OS file access can alter local data and is outside app-level attribution guarantees. |
@@ -1178,7 +1178,7 @@ The current endpoint names are migration evidence, not target authority. The v2 
 | Delivery intelligence | `GET /api/v2/delivery/projects`, `/builds`, `/pipelines`, `/releases`, `/tests`, `/teams`, `/unassigned`, `/sprints` | Project filter, bounded cursor/limit, sync run, snapshot time and completeness; read-only. |
 | AI decision support | `POST /api/v2/assist/explain`, `/assist/review-plan` | Server selects an allowlisted, minimized evidence slice; responses include evidence IDs and `advisory` status; no provider-side write tools. Disabled by default. |
 
-For every endpoint: validate transport and provider payloads; reject unknown writable fields; include `requestId`, safe error code, retry guidance and run ID when dispatched; enforce the boundary selected by DEC-011. Loopback/Host/Origin/Fetch Metadata/CSRF checks and the no-session/no-role model apply only if the local profile is approved.
+For every endpoint: validate transport and provider payloads; reject unknown writable fields; include `requestId`, safe error code, retry guidance and run ID when dispatched; enforce accepted ADR-0001. Loopback/Host/Origin/Fetch Metadata/CSRF checks and the no-session/no-role model apply to the selected local profile after the coordinated implementation boundary passes tests.
 
 ### 32.5 AI policy and automation opportunities
 
@@ -1251,7 +1251,7 @@ These stable requirement IDs connect user needs to the existing journeys, screen
 
 | Requirement | User need / target behavior | Journey / screen / edge | Work package | Minimum acceptance |
 |---|---|---|---|---|
-| REQ-01 Connection and local boundary | Local Operator configures the saved project connection and provider credentials without exposing secret values. The local-only boundary applies only if DEC-011 approves that profile. | J01 / S01 / E21-E23 | W01, W05, W08, W20 | Missing database, unknown/disabled saved connection, capability mapping, or mandatory read gate blocks writes. The client cannot declare an actor or tenant. For the approved local profile, non-loopback/foreign-origin/unsafe-host requests are rejected. Token reads return status only; custody follows DEC-002. |
+| REQ-01 Connection and local boundary | Local Operator configures the saved project connection and provider credentials without exposing secret values. The local-only boundary is the accepted DEC-011 profile; implementation evidence remains required. | J01 / S01 / E21-E23 | W01, W05, W08, W20 | Missing database, unknown/disabled saved connection, capability mapping, or mandatory read gate blocks writes. The client cannot declare an actor or tenant. For the approved local profile, non-loopback/foreign-origin/unsafe-host requests are rejected. Token reads return status only; custody follows DEC-002. |
 | REQ-02 Coverage truth | Local Operator identifies eligible, missing, duplicate, excluded, and unknown roster work without false completeness. | J02 / S02, S04 / E01, E07, E08 | W06, W13 | For a complete fixture, displayed counts reconcile exactly to canonical rows. Truncated/provider-failed reads show partial/unknown and cannot authorize creation for affected rows. |
 | REQ-03 My Work and effort | Local Operator inspects any selected roster member's work and recorded/planned values without attendance or productivity inference. | J02 / S03, S05 / E17, E27 | W13, W17 | Unknown effort is not displayed as 0; planned capacity, recorded values, and completion remain separate. Missing GitHub evidence is not a no-work assertion. |
 | REQ-04 Planned creation | Local Operator reviews a bounded team/date plan and submits exactly the selected actions. | J03 / S06 / E06-E14 | W06, W07, W10 | A successful preview has a persisted hash, expiry, exact member/date/source/revision and patch diff. Confirming a stale hash/version, blocked action, or altered scope performs zero writes. |
@@ -1272,7 +1272,7 @@ For each REQ row, the implementation evidence register records concrete test fil
 
 ### 32.11 Versioned HTTP wire contract
 
-The following schemas complete the endpoint matrix in section 11. All JSON request bodies are strict: reject unknown properties, duplicate IDs, unsafe integer IDs, invalid calendar dates, non-finite numbers, and unsupported enum values. The client never submits Azure JSON-Patch operations or actor/role claims. If DEC-011 approves the local profile, the server uses saved local connection configuration and constant `local_operator` actor, and enforces loopback/Host/Origin/CSRF checks on every request. A shared/hosted decision requires a different actor and trust contract before implementation.
+The following schemas complete the endpoint matrix in section 11. All JSON request bodies are strict: reject unknown properties, duplicate IDs, unsafe integer IDs, invalid calendar dates, non-finite numbers, and unsupported enum values. The client never submits Azure JSON-Patch operations or actor/role claims. Under accepted DEC-011, the server uses saved local connection configuration and constant `local_operator` actor and enforces the amended loopback/Host/Origin/Fetch Metadata/CSRF request-class contract. A future shared/hosted profile requires a different actor and trust contract.
 
 #### Common primitives and response envelope
 
@@ -1286,7 +1286,7 @@ The following schemas complete the endpoint matrix in section 11. All JSON reque
 | `Cursor` | Opaque server-issued token bound to the query filters and snapshot watermark; clients do not parse or construct it. |
 | `Hours` | JSON number from 0 through 24, at most two decimal places. Missing/unknown is `null`, never zero by default. |
 
-If DEC-011 approves the local-only profile, the canonical origin is `http://127.0.0.1:<configured-port>`. Browser requests must carry that exact `Host` and `Origin`, `Sec-Fetch-Site: same-origin`, and, for every state-changing method, `X-Local-CSRF` with the random process nonce embedded in the same-origin bootstrap document. The nonce is held in memory only, never URL/localStorage/cookie. CORS is disabled. Missing/mismatched values return `403 LOCAL_BOUNDARY_REJECTED`; there is no login, bearer token, session cookie, or app user role. If shared/remote access is approved instead, this contract is invalid and must be replaced before implementation. CLI invokes application use cases directly and does not bypass domain/policy checks.
+Under accepted DEC-011, the canonical origin is `http://127.0.0.1:<configured-port>`. The top-level bootstrap navigation `GET` may omit `Origin` and the process nonce only when it has exact `Host`/port and `Sec-Fetch-Mode: navigate`; it serves only the bootstrap HTML. Script, style, module, font, and image requests are a narrowly allowlisted static class: they require exact Host/port and same-origin Fetch Metadata, expose no private state, and are not handled as API requests. Protected JSON and stream requests require exact Host/port, `Sec-Fetch-Site: same-origin`, and `X-Local-CSRF`; if a browser supplies `Origin`, it must equal the canonical origin exactly. Browser-controlled `Origin` is never required where Fetch would omit or forbid setting it. The random process nonce is embedded in the same-origin bootstrap document and held in memory only, never URL/localStorage/cookie. State-changing fetches always carry `X-Local-CSRF`. SSE uses `fetch()` streaming so the nonce can be sent and `Last-Event-ID` can replay from SQLite; protected reconnects use the same checks. CORS is disabled. Missing/mismatched values return `403 LOCAL_BOUNDARY_REJECTED`; there is no login, bearer token, session cookie, or app user role. CLI obtains the nonce through the same-origin bootstrap without persisting it and carries exact Host/Origin/CSRF proof. Any direct in-process CLI call remains forbidden unless a later package-specific contract proves one-writer ownership. A future shared/remote profile must replace this contract before implementation.
 
 Successful JSON response:
 
@@ -1454,7 +1454,7 @@ Activity and delivery collections order by `(occurredAt DESC, id DESC)`, bind cu
 
 ### 32.12 Logical data schema and ownership
 
-This logical schema elaborates sections 9.3 and 32.3. It is the proposed v1 contract; DEC-003 must approve the database/deployment profile and W05 defines dialect migrations and exact SQL after driver/OS compatibility is established. One SQLite WAL store is the recommended operational authority for the local profile. PostgreSQL is a separately approved scale option, not a concurrent writer. The Azure telemetry/export database remains read-only and separately owned.
+This logical schema elaborates sections 9.3 and 32.3. DEC-003/ADR-0003 approve one local SQLite WAL operational authority; W05 defines the exact migration SQL after driver/OS compatibility is established. PostgreSQL is not a concurrent writer and belongs to separate W25 scale work. The Azure telemetry/export database remains a physically separate, disposable, read-only derived store under an approved read port; it never becomes a plan/run/config/policy authority, so the one-operational-store invariant remains explicit.
 
 | Aggregate/table | Required logical fields and constraints |
 |---|---|

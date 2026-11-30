@@ -640,7 +640,7 @@ export class AzureWorkItemService implements WorkItemRepository {
   }
 
   private assertWritesAllowed(operation: string): void {
-    if (process.env.WRITES_PAUSED?.trim().toLowerCase() === 'true') {
+    if (process.env.WRITES_PAUSED?.trim().toLowerCase() !== 'false') {
       throw new Error(`Write operations are paused; ${operation} was not allowed.`);
     }
   }

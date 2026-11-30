@@ -3,7 +3,7 @@
  * HTTP endpoints exposing application use cases
  */
 
-import { Router } from 'express';
+import { Router, Response } from 'express';
 import { asyncHandler, readyHandler } from './async-handler.js';
 import { CreateTasksUseCase } from '../../application/use-cases/create-tasks.js';
 import { PlanTasksUseCase } from '../../application/use-cases/plan-tasks.js';
@@ -42,6 +42,17 @@ function getErrorMessage(err: unknown): string {
     return err;
   }
   return 'An unknown error occurred';
+}
+
+function requireStoredPlan(res: Response): Response {
+  return res.status(409).json({
+    error: {
+      code: 'PLAN_REQUIRED',
+      message: 'This remote mutation requires a server-owned immutable plan token.',
+      fieldErrors: [],
+      retry: 'plan',
+    },
+  });
 }
 
 export interface ApiDependencies {
@@ -462,77 +473,17 @@ export function createApiRouter(deps: ApiDependencies): Router {
       return res.json({ ...result, data: result });
     }
 
-    const { asOf, thursdayMode, dryRun } = req.body || {};
-    if (dryRun !== true && req.body?.confirm !== true) {
-      return res.status(400).json({ success: false, error: 'Explicit confirm=true is required for Azure task creation.' });
-    }
-    const scope = resolvePersonScope(req.body);
-    const data = await deps.createTasks.execute(
-      {
-        ...scope,
-        asOf,
-        thursdayMode,
-        dryRun: !!dryRun,
-        yes: true,
-      },
-      (event) => logger.info(event.message)
-    );
-    res.json({ success: true, data });
+    return requireStoredPlan(res);
   }));
 
   router.post('/tasks/adhoc', asyncHandler(async (req, res) => {
     if (!enforceMutationRole(req, res, ['Admin', 'Lead', 'Developer'])) return;
-    const {
-            personKey,
-            targetIsoDate,
-            customTitle,
-            sourceTaskId,
-            originalEstimate,
-            activity,
-            description,
-            bypassDuplicateCheck,
-          } = req.body || {};
-          if (!personKey || !targetIsoDate) {
-            return res.status(400).json({ success: false, error: 'personKey and targetIsoDate (YYYY-MM-DD) are required' });
-          }
-          if (req.body?.confirm !== true) {
-            return res.status(400).json({ success: false, error: 'Explicit confirm=true is required for ad-hoc Azure task creation.' });
-          }
-          if (bypassDuplicateCheck === true) {
-            return res.status(400).json({ success: false, error: 'Duplicate-check bypass is disabled.' });
-          }
-          const sourceId = sourceTaskId === undefined || sourceTaskId === '' ? undefined : Number(sourceTaskId);
-          const estimate = originalEstimate === undefined || originalEstimate === '' ? undefined : Number(originalEstimate);
-          if (sourceId !== undefined && (!Number.isSafeInteger(sourceId) || sourceId <= 0)) {
-            return res.status(400).json({ success: false, error: 'sourceTaskId must be a positive integer.' });
-          }
-          if (estimate !== undefined && (!Number.isFinite(estimate) || estimate < 0)) {
-            return res.status(400).json({ success: false, error: 'originalEstimate must be a non-negative finite number.' });
-          }
-          const result = await deps.createTasks.executeAdHocTask({
-            personKey,
-            targetIsoDate,
-            customTitle,
-            sourceTaskId: sourceId,
-            originalEstimate: estimate,
-            activity,
-            description,
-            bypassDuplicateCheck: false,
-          });
-          res.json({ success: true, data: result });
+    return requireStoredPlan(res);
   }));
 
   router.post('/tasks/repair', asyncHandler(async (req, res) => {
     if (!enforceMutationRole(req, res, ['Admin', 'Lead'])) return;
-    if (!deps.repairRelations) {
-            return res.status(400).json({ success: false, error: 'RepairRelationsUseCase not configured' });
-          }
-          if (req.body?.confirm !== true) {
-            return res.status(400).json({ success: false, error: 'Explicit confirm=true is required to repair Azure relations.' });
-          }
-          logger.info('Repair API requested: re-copying missing relations...');
-          const report = await deps.repairRelations.execute();
-          res.json({ success: true, data: report });
+    return requireStoredPlan(res);
   }));
 
   router.post('/tasks/close-today', asyncHandler(async (req, res) => {
@@ -606,6 +557,7 @@ export function createApiRouter(deps: ApiDependencies): Router {
             }
           }
 
+          if (!dryRun) return requireStoredPlan(res);
           logger.info(`EOD task closure requested (dryRun=${dryRun}, asOf=${asOf || 'today'})...`);
           const operatorEmail = req.user?.email || (req as any).authUser || (process.env.API_AUTH_USER || 'admin');
           const result = await deps.closeDailyTasks.execute({
@@ -640,6 +592,7 @@ export function createApiRouter(deps: ApiDependencies): Router {
       return res.status(400).json({ success: false, error: 'Explicit confirm=true is required for Azure task activation.' });
     }
     const scope = resolvePersonScope(req.body, dryRun);
+    if (!dryRun) return requireStoredPlan(res);
     logger.info(`Daily task activation requested (dryRun=${dryRun}, asOf=${asOf || 'today'})...`);
     const result = await deps.activateDailyTasks.execute({
       personKeys: scope.personKeys,
@@ -675,30 +628,7 @@ export function createApiRouter(deps: ApiDependencies): Router {
 
   router.post('/explorer/create-missing', asyncHandler(async (req, res) => {
     if (!enforceMutationRole(req, res, ['Admin', 'Lead'])) return;
-    const { asOf, thursdayMode } = req.body || {};
-          if (req.body?.confirm !== true) {
-            return res.status(400).json({ success: false, error: 'Explicit confirm=true is required for missing-task creation.' });
-          }
-          const scope = resolvePersonScope(req.body);
-          const data = await deps.createTasks.execute(
-            {
-              ...scope,
-              asOf,
-              thursdayMode,
-              dryRun: false,
-              yes: true,
-            },
-            (event) => logger.info(event.message)
-          );
-          res.json({
-            success: true,
-            data: {
-              message: 'Missing eligible tasks evaluated and created.',
-              createdCount: data.totalCreatedCount,
-              skippedCount: data.totalDuplicateCount,
-              result: data,
-            },
-          });
+    return requireStoredPlan(res);
   }));
 
   // Journal
@@ -749,8 +679,8 @@ export function createApiRouter(deps: ApiDependencies): Router {
           }
           const shouldEnable = requestedEnable;
           const persist = req.body?.persist ?? true;
-          if (shouldEnable) await deps.scheduler.start(persist);
-          else await deps.scheduler.stop(persist);
+          if (shouldEnable) return requireStoredPlan(res);
+          await deps.scheduler.stop(persist);
           res.json({ success: true, data: deps.scheduler.getStatus() });
   }));
 
@@ -781,42 +711,17 @@ export function createApiRouter(deps: ApiDependencies): Router {
 
   router.post('/scheduler/run-now', asyncHandler(async (req, res) => {
     if (!enforceMutationRole(req, res, ['Admin', 'Lead'])) return;
-    if (req.body?.confirm !== true || req.body?.all !== true) {
-            return res.status(400).json({ success: false, error: 'Scheduler run-now requires confirm=true and all=true.' });
-          }
-          if (deps.scheduler.triggerRunNow) {
-            const result = await deps.scheduler.triggerRunNow();
-            if (!result.success) return res.status(409).json({ success: false, error: result.message });
-            res.json({ success: true, message: result.message, data: deps.scheduler.getStatus() });
-          } else {
-            res.status(400).json({ success: false, error: 'Direct run trigger not supported' });
-          }
+    return requireStoredPlan(res);
   }));
 
   router.post('/scheduler/trigger-autoactive', asyncHandler(async (req, res) => {
     if (!enforceMutationRole(req, res, ['Admin', 'Lead'])) return;
-    if (req.body?.confirm !== true || req.body?.all !== true) {
-            return res.status(400).json({ success: false, error: 'Scheduler auto-active requires confirm=true and all=true.' });
-          }
-          if (deps.scheduler.triggerAutoActiveNow) {
-            const result = await deps.scheduler.triggerAutoActiveNow();
-            res.json({ success: result.success, message: result.message, data: deps.scheduler.getStatus() });
-          } else {
-            res.status(400).json({ success: false, error: 'Direct auto-active trigger not supported' });
-          }
+    return requireStoredPlan(res);
   }));
 
   router.post('/scheduler/trigger-autoclose', asyncHandler(async (req, res) => {
     if (!enforceMutationRole(req, res, ['Admin', 'Lead'])) return;
-    if (req.body?.confirm !== true || req.body?.all !== true) {
-            return res.status(400).json({ success: false, error: 'Scheduler auto-close requires confirm=true and all=true.' });
-          }
-          if (deps.scheduler.triggerAutoCloseNow) {
-            const result = await deps.scheduler.triggerAutoCloseNow();
-            res.json({ success: result.success, message: result.message, data: deps.scheduler.getStatus() });
-          } else {
-            res.status(400).json({ success: false, error: 'Direct auto-close trigger not supported' });
-          }
+    return requireStoredPlan(res);
   }));
 
   // GitHub test & preview

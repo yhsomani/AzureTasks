@@ -24,11 +24,12 @@ export class GetSystemStatusUseCase {
     private readonly workItemRepo: WorkItemRepository,
     private readonly config: AppConfig,
     _journalRepo?: JournalRepository,
-    _schedulerRepo?: SchedulerRepository
+    _schedulerRepo?: SchedulerRepository,
+    private readonly credentialProvider?: () => string | undefined
   ) {}
 
   async execute(): Promise<SystemStatusOutput> {
-    const pat = process.env.AZURE_DEVOPS_PAT?.trim() || '';
+    const pat = this.credentialProvider?.()?.trim() || process.env.AZURE_DEVOPS_PAT?.trim() || '';
     const patConfigured = pat.length > 0;
     const patMasked = patConfigured ? `${pat.slice(0, 4)}...${pat.slice(-4)}` : '';
 

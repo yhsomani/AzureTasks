@@ -140,6 +140,8 @@ describe('Milestone 2: Relational Database Schema & Safe Zero-Data-Loss Migratio
       for (const attr of requiredAttributes) {
         expect(colNames, `team_members must contain column ${attr}`).toContain(attr);
       }
+      const closeConsent = cols.find((column) => column.name === 'auto_close_enabled') as { dflt_value?: string };
+      expect(String(closeConsent.dflt_value)).toBe('0');
     });
   });
 
@@ -201,6 +203,8 @@ describe('Milestone 2: Relational Database Schema & Safe Zero-Data-Loss Migratio
       const report = await migration.migrate({
         journalPath: testJournalPath,
         peoplePath: path.join(tempDir, 'empty-people.json'),
+        autoClosureConfigPath: path.join(tempDir, 'empty-auto-closure.json'),
+        calendarPath: path.join(tempDir, 'empty-calendar.json'),
       });
 
       expect(report.success).toBe(true);
@@ -220,185 +224,212 @@ describe('Milestone 2: Relational Database Schema & Safe Zero-Data-Loss Migratio
     });
   });
 
-  describe('Feature 6: Zero-Data-Loss JSON Migration on Real Production Files', () => {
-    const cwd = process.cwd();
-    const realPeoplePath = path.resolve(cwd, 'people.json');
-    const realJournalPath = path.resolve(cwd, '.task-journal.json');
-    const realAutoClosurePath = path.resolve(cwd, '.auto-closure-config.json');
+  describe('Feature 6: Synthetic Zero-Data-Loss JSON Migration', () => {
+    const expectedSettings = {
+      organization: 'test-org',
+      project: 'TestProject',
+      workItemType: 'Task',
+      titlePrefix: 'Task |',
+      startTime: '09:30',
+      timezone: 'UTC',
+      thursdayMode: 'CURRENT',
+      githubOrg: 'test-org',
+      githubUserSuffix: '',
+      schedulerEnabled: false,
+      scheduleTime: '17:00',
+      schedulerAutoStart: false,
+      autoClose: false,
+      autoCloseStartTime: '16:00',
+      autoCloseEndTime: '18:00',
+      autoActive: false,
+    };
 
-    it('migrates all 16 global configuration items from people.json into app_settings', async () => {
-      if (db.engine !== 'sqlite') throw new Error('Expected sqlite engine');
+    let peoplePath: string;
+    let journalPath: string;
+    let autoClosurePath: string;
+    let calendarPath: string;
 
-      const migration = new MigrationService(db);
-      const report = await migration.migrate({
-        peoplePath: realPeoplePath,
+    beforeEach(() => {
+      peoplePath = path.join(tempDir, 'people.json');
+      journalPath = path.join(tempDir, '.task-journal.json');
+      autoClosurePath = path.join(tempDir, '.auto-closure-config.json');
+      calendarPath = path.join(tempDir, '.work-calendar.json');
+
+      const people = Array.from({ length: 6 }, (_, index) => ({
+        key: `dev-${index + 1}`,
+        name: `Synthetic Developer ${index + 1}`,
+        assignedTo: `dev-${index + 1}@workops.test`,
+        role: index === 0 ? 'Lead' : 'Developer',
+        pod: `Pod ${index + 1}`,
+        titlePrefix: `Stream ${index + 1} |`,
+        ...(index === 5 ? {} : { autoCloseEnabled: index !== 1 }),
+        enabled: true,
+        sourceTaskId: 100 + index,
+        githubUsername: `dev-${index + 1}`,
+        githubRepositories: [`workops/repo-${index + 1}`],
+        githubBranches: ['main'],
+      }));
+
+      const journal = [
+        {
+          runId: 'run-legacy',
+          timestamp: '2026-11-03T05:56:10.499Z',
+          personKey: 'dev-1',
+          personName: 'Synthetic Developer 1',
+          assignedTo: 'dev-1@workops.test',
+          targetIsoDate: '2026-11-04',
+          title: 'Legacy synthetic task',
+          sourceTaskId: 100,
+          createdWorkItemId: 1001,
+          fieldCopyStatus: 'SUCCESS',
+          relationCopyStatus: 'SUCCESS',
+          verified: true,
+        },
+        {
+          id: 'journal-current',
+          runId: 'run-current',
+          timestamp: '2026-11-21T12:55:34.998Z',
+          action: 'CREATED',
+          personKey: 'dev-2',
+          personName: 'Synthetic Developer 2',
+          assignedTo: 'dev-2@workops.test',
+          targetIsoDate: '2026-11-21',
+          title: 'Current synthetic task',
+          sourceTaskId: 101,
+          createdWorkItemId: 1002,
+          fieldCopyStatus: 'SUCCESS',
+          relationCopyStatus: 'PARTIAL',
+          verified: false,
+          operator_email: 'local-operator@workops.test',
+        },
+      ];
+
+      fs.writeFileSync(peoplePath, JSON.stringify({ ...expectedSettings, people }, null, 2));
+      fs.writeFileSync(journalPath, JSON.stringify(journal, null, 2));
+      fs.writeFileSync(autoClosurePath, JSON.stringify({ rules: [], enabled: false }, null, 2));
+      fs.writeFileSync(calendarPath, JSON.stringify({ timezone: 'UTC', exceptions: [] }, null, 2));
+    });
+
+    it('migrates all global configuration from a synthetic people fixture', async () => {
+      const report = await new MigrationService(db).migrate({
+        peoplePath,
         journalPath: path.join(tempDir, 'empty-journal.json'),
-        autoClosureConfigPath: realAutoClosurePath,
+        autoClosureConfigPath: autoClosurePath,
+        calendarPath,
       });
 
       expect(report.success).toBe(true);
-
-      const settings = db.sqlite.prepare('SELECT key, value_json, category FROM app_settings').all() as Array<{
+      if (db.engine !== 'sqlite') throw new Error('Expected sqlite engine');
+      const settings = db.sqlite.prepare('SELECT key, value_json FROM app_settings').all() as Array<{
         key: string;
         value_json: string;
-        category: string;
       }>;
 
-      const keys = settings.map((s) => s.key);
-      const expectedKeys = [
-        'organization',
-        'project',
-        'workItemType',
-        'titlePrefix',
-        'startTime',
-        'timezone',
-        'thursdayMode',
-        'githubOrg',
-        'githubUserSuffix',
-        'schedulerEnabled',
-        'scheduleTime',
-        'schedulerAutoStart',
-        'autoClose',
-        'autoCloseStartTime',
-        'autoCloseEndTime',
-        'autoActive',
-      ];
-
-      for (const k of expectedKeys) {
-        expect(keys, `app_settings must contain key ${k}`).toContain(k);
+      for (const [key, value] of Object.entries(expectedSettings)) {
+        const row = settings.find((setting) => setting.key === key);
+        expect(row, `missing migrated setting ${key}`).toBeDefined();
+        expect(JSON.parse(row!.value_json)).toEqual(value);
       }
-
-      const orgSetting = settings.find((s) => s.key === 'organization');
-      expect(JSON.parse(orgSetting!.value_json)).toBe('BFLDevOpsOrg');
-
-      const projSetting = settings.find((s) => s.key === 'project');
-      expect(JSON.parse(projSetting!.value_json)).toBe('3in1_Agile_Projects');
     });
 
-    it('migrates all 6 members into canonical_identities, identity_aliases, and team_members preserving 8 domain attributes', async () => {
-      if (db.engine !== 'sqlite') throw new Error('Expected sqlite engine');
-
-      const migration = new MigrationService(db);
-      const report = await migration.migrate({
-        peoplePath: realPeoplePath,
+    it('migrates synthetic identities and preserves member attributes', async () => {
+      const report = await new MigrationService(db).migrate({
+        peoplePath,
         journalPath: path.join(tempDir, 'empty-journal.json'),
-        autoClosureConfigPath: realAutoClosurePath,
+        autoClosureConfigPath: autoClosurePath,
+        calendarPath,
       });
 
       expect(report.success).toBe(true);
       expect(report.sourceMembers).toBe(6);
       expect(report.migratedMembers).toBe(6);
-
-      // Check canonical_identities
-      const identities = db.sqlite.prepare('SELECT * FROM canonical_identities').all() as Array<any>;
-      expect(identities.length).toBe(6);
-
-      const yashIdentity = identities.find((i) => i.canonical_email === 'yash.somani@bajajfinserv.in');
-      expect(yashIdentity).toBeDefined();
-      expect(yashIdentity.display_name).toBe('Yash Somani');
-      expect(yashIdentity.primary_username).toBe('yash-somani_bflghec');
-
-      // Check team_members with all 8 domain attributes
-      const teamMembers = db.sqlite.prepare('SELECT * FROM team_members').all() as Array<any>;
-      expect(teamMembers.length).toBe(6);
-
-      const yashMember = teamMembers.find((tm) => tm.canonical_id === yashIdentity.id);
-      expect(yashMember).toBeDefined();
-      expect(yashMember.role).toBe('Dev On-Role');
-      expect(yashMember.pod).toBe('108_My Account Part 2');
-      expect(yashMember.title_prefix).toBe('3in1_PWA_MyAccount |');
-      expect(yashMember.auto_close_enabled).toBe(1);
-      expect(yashMember.enabled).toBe(1);
-      expect(JSON.parse(yashMember.github_repositories_json)).toEqual([]);
-      expect(JSON.parse(yashMember.github_branches_json)).toEqual([]);
-
-      // Check member with autoCloseEnabled false (Mukul Ramteke)
-      const mukulIdentity = identities.find((i) => i.canonical_email === 'mukul.ramteke@bajajfinserv.in');
-      expect(mukulIdentity).toBeDefined();
-      const mukulMember = teamMembers.find((tm) => tm.canonical_id === mukulIdentity.id);
-      expect(mukulMember).toBeDefined();
-      expect(mukulMember.auto_close_enabled).toBe(0);
-
-      // Check identity_aliases
-      const aliases = db.sqlite.prepare('SELECT * FROM identity_aliases WHERE canonical_id = ?').all(yashIdentity.id) as Array<any>;
-      expect(aliases.some((a) => a.identity_type === 'azure_email' && a.alias_value === 'yash.somani@bajajfinserv.in')).toBe(true);
-      expect(aliases.some((a) => a.identity_type === 'github_username' && a.alias_value === 'yash-somani_bflghec')).toBe(true);
-      expect(aliases.some((a) => a.identity_type === 'upn_alias' && a.alias_value === 'yash_somani')).toBe(true);
-    });
-
-    it('migrates all 246 entries from .task-journal.json with zero data loss (246 source -> 246 DB rows)', async () => {
       if (db.engine !== 'sqlite') throw new Error('Expected sqlite engine');
 
-      const migration = new MigrationService(db);
-      const report = await migration.migrate({
-        peoplePath: realPeoplePath,
-        journalPath: realJournalPath,
-        autoClosureConfigPath: realAutoClosurePath,
+      const identities = db.sqlite.prepare('SELECT * FROM canonical_identities').all() as Array<{
+        id: string;
+        canonical_email: string;
+      }>;
+      const members = db.sqlite.prepare('SELECT * FROM team_members').all() as Array<{
+        canonical_id: string;
+        role: string;
+        pod: string;
+        title_prefix: string;
+        auto_close_enabled: number;
+        enabled: number;
+        github_repositories_json: string;
+        github_branches_json: string;
+      }>;
+      const firstIdentity = identities.find((identity) => identity.canonical_email === 'dev-1@workops.test');
+      const firstMember = members.find((member) => member.canonical_id === firstIdentity?.id);
+
+      expect(identities).toHaveLength(6);
+      expect(firstMember).toMatchObject({
+        role: 'Lead',
+        pod: 'Pod 1',
+        title_prefix: 'Stream 1 |',
+        auto_close_enabled: 1,
+        enabled: 1,
+      });
+      expect(JSON.parse(firstMember!.github_repositories_json)).toEqual(['workops/repo-1']);
+      expect(JSON.parse(firstMember!.github_branches_json)).toEqual(['main']);
+
+      const secondIdentity = identities.find((identity) => identity.canonical_email === 'dev-2@workops.test');
+      const secondMember = members.find((member) => member.canonical_id === secondIdentity?.id);
+      expect(secondMember?.auto_close_enabled).toBe(0);
+
+      const unspecifiedIdentity = identities.find((identity) => identity.canonical_email === 'dev-6@workops.test');
+      const unspecifiedMember = members.find((member) => member.canonical_id === unspecifiedIdentity?.id);
+      expect(unspecifiedMember?.auto_close_enabled).toBe(0);
+    });
+
+    it('migrates synthetic journal schemas with count and field parity', async () => {
+      const report = await new MigrationService(db).migrate({
+        peoplePath,
+        journalPath,
+        autoClosureConfigPath: autoClosurePath,
+        calendarPath,
       });
 
       expect(report.success).toBe(true);
-      expect(report.errors.length).toBe(0);
-
-      // Assert source and migrated count parity
-      const expectedJournalCount = JSON.parse(fs.readFileSync(realJournalPath, 'utf-8')).length;
-      expect(report.sourceJournalEntries).toBe(expectedJournalCount);
-      expect(report.migratedJournalEntries).toBe(expectedJournalCount);
-      expect(report.dbJournalCount).toBe(expectedJournalCount);
-
-      // Direct DB count query verification
-      const dbCount = (db.sqlite.prepare('SELECT count(*) as count FROM journal_entries').get() as { count: number }).count;
-      expect(dbCount).toBe(expectedJournalCount);
-
-      // Verify Schema A legacy records migrated properly
-      const legacyRow = db.sqlite
-        .prepare("SELECT * FROM journal_entries WHERE run_id = 'run-1793685366349' AND work_item_id = 10818705")
-        .get() as any;
-      expect(legacyRow).toBeDefined();
-      expect(legacyRow.target_iso_date).toBe('2026-11-04');
-      expect(legacyRow.title).toBe('3in1_PWA_MyAccount | Nov 4');
-      expect(legacyRow.field_copy_status).toBe('SUCCESS');
-      expect(legacyRow.relation_copy_status).toBe('SUCCESS');
-      expect(legacyRow.verified).toBe(1);
-      expect(legacyRow.created_at).toBe('2026-11-03T05:56:10.499Z');
-
-      // Verify Schema B current records migrated properly
-      const schemaBRow = db.sqlite
-        .prepare('SELECT * FROM journal_entries WHERE work_item_id = 2001')
-        .get() as any;
-      expect(schemaBRow).toBeDefined();
-      expect(schemaBRow.action_type).toBe('CREATED');
-      expect(schemaBRow.target_iso_date).toBe('2026-11-21');
-      expect(schemaBRow.operator_email).toBe('dev1@workops.test');
-      expect(schemaBRow.created_at).toBe('2026-11-21T12:55:34.998Z');
-    });
-
-    it('is completely idempotent when re-running migration on the 246 entries', async () => {
+      expect(report.sourceJournalEntries).toBe(2);
+      expect(report.migratedJournalEntries).toBe(2);
+      expect(report.dbJournalCount).toBe(2);
       if (db.engine !== 'sqlite') throw new Error('Expected sqlite engine');
 
+      const legacyRow = db.sqlite.prepare("SELECT * FROM journal_entries WHERE run_id = 'run-legacy'").get();
+      const currentRow = db.sqlite
+        .prepare("SELECT * FROM journal_entries WHERE run_id = 'run-current'")
+        .get() as Record<string, unknown>;
+
+      expect(legacyRow).toMatchObject({
+        work_item_id: 1001,
+        target_iso_date: '2026-11-04',
+        field_copy_status: 'SUCCESS',
+        relation_copy_status: 'SUCCESS',
+        verified: 1,
+        created_at: '2026-11-03T05:56:10.499Z',
+      });
+      expect(currentRow).toMatchObject({
+        action_type: 'CREATED',
+        work_item_id: 1002,
+        target_iso_date: '2026-11-21',
+        operator_email: 'local-operator@workops.test',
+        created_at: '2026-11-21T12:55:34.998Z',
+      });
+    });
+
+    it('is idempotent when replaying the same synthetic migration', async () => {
       const migration = new MigrationService(db);
 
-      // Run 1
-      const report1 = await migration.migrate({
-        peoplePath: realPeoplePath,
-        journalPath: realJournalPath,
-        autoClosureConfigPath: realAutoClosurePath,
-      });
-      const expectedJournalCount = JSON.parse(fs.readFileSync(realJournalPath, 'utf-8')).length;
-      expect(report1.success).toBe(true);
-      expect(report1.dbJournalCount).toBe(expectedJournalCount);
+      const first = await migration.migrate({ peoplePath, journalPath, autoClosureConfigPath: autoClosurePath, calendarPath });
+      const second = await migration.migrate({ peoplePath, journalPath, autoClosureConfigPath: autoClosurePath, calendarPath });
 
-      // Run 2
-      const report2 = await migration.migrate({
-        peoplePath: realPeoplePath,
-        journalPath: realJournalPath,
-        autoClosureConfigPath: realAutoClosurePath,
-      });
-      expect(report2.success).toBe(true);
-      expect(report2.errors.length).toBe(0);
-
-      // Direct DB count query verification — MUST REMAIN EXACTLY expectedJournalCount
-      const dbCount = (db.sqlite.prepare('SELECT count(*) as count FROM journal_entries').get() as { count: number }).count;
-      expect(dbCount).toBe(expectedJournalCount);
+      expect(first.success).toBe(true);
+      expect(second.success).toBe(true);
+      expect(second.errors).toHaveLength(0);
+      if (db.engine !== 'sqlite') throw new Error('Expected sqlite engine');
+      const count = db.sqlite.prepare('SELECT count(*) AS count FROM journal_entries').get() as { count: number };
+      expect(count.count).toBe(2);
     });
   });
 });
