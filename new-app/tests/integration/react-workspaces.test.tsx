@@ -109,11 +109,12 @@ describe('Modern React 19 UI Shell & Workspaces', () => {
     const nav = screen.getByRole('navigation', { name: /primary navigation/i });
     expect(nav).toBeDefined();
 
-    // Product navigation is organized around work, team, delivery, and management.
-    expect(within(nav).getByText(/^work$/i)).toBeDefined();
-    expect(within(nav).getByText(/^team$/i)).toBeDefined();
-    expect(within(nav).getByText(/^delivery$/i)).toBeDefined();
+    // Product navigation follows the S01-S13 Observe, Change, Automate, Manage, and Investigate groups.
+    expect(within(nav).getByText(/^observe$/i)).toBeDefined();
+    expect(within(nav).getByText(/^change$/i)).toBeDefined();
+    expect(within(nav).getByText(/^automate$/i)).toBeDefined();
     expect(within(nav).getByText(/^manage$/i)).toBeDefined();
+    expect(within(nav).getByText(/^investigate$/i)).toBeDefined();
 
     // Main Content Landmark
     const main = document.getElementById('main');
@@ -130,7 +131,7 @@ describe('Modern React 19 UI Shell & Workspaces', () => {
     render(<AppShell />);
 
     // Click Planning workspace
-    const planBtn = screen.getByRole('button', { name: /plan & review/i });
+    const planBtn = screen.getByRole('button', { name: /plan & create/i });
     fireEvent.click(planBtn);
 
     await waitFor(() => {
@@ -138,7 +139,7 @@ describe('Modern React 19 UI Shell & Workspaces', () => {
     });
 
     // Click Governance workspace
-    const govBtn = screen.getByRole('button', { name: /audit log/i });
+    const govBtn = screen.getByRole('button', { name: /activity/i });
     fireEvent.click(govBtn);
 
     await waitFor(() => {

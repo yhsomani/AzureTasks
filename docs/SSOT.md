@@ -23,6 +23,8 @@ All implementation-status statements in this file are historical or target-label
 
 Historical implementation checkpoints are retained in section 28 as evidence snapshots. They do not authorize implementation during this documentation phase.
 
+> **2026-11-29 audit note:** [PROJECT_GAP_REGISTER.md](./PROJECT_GAP_REGISTER.md) records factual/current-state contradictions that require reconciliation without changing target behavior implicitly. In particular GAP-001–006 and GAP-074–075 identify JSON-vs-SQL evidence, credential restoration, DEC-002/003/007/011 profile assumptions, duplicate canonical contracts, and the incomplete shared/notification branches. These are proposals for owner review, not approved SSOT amendments.
+
 ## 1. Authority and Evidence
 
 This document is the single source of truth for target product behavior, scope, architecture, interaction contracts, implementation order, and acceptance criteria. The current codebase is a migration input, not a normative specification. Historical completion reports, performance multipliers, and accessibility claims do not establish acceptance.

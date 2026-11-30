@@ -187,6 +187,9 @@ export interface AppConfig {
   resetActualWork: boolean;
   maxRetries: number;
   initialRetryDelayMs: number;
+  tenantLifecycleMapping?: Record<string, unknown>;
+  lifecycleMapping?: Record<string, unknown>;
+  tenantMappings?: { lifecycle?: Record<string, unknown>; [key: string]: unknown };
   defaultSourceTaskId?: number;
   schedulerEnabled?: boolean;
   schedulerAutoStart?: boolean;

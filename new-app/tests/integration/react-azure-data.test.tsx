@@ -295,8 +295,8 @@ describe('React 19 Azure DevOps Intelligence Workspace & Data Presentation', () 
     });
 
     const nav = screen.getByRole('navigation', { name: /primary navigation/i });
-    expect(within(nav).getByText(/^work$/i)).toBeDefined();
-    expect(within(nav).getByText(/^team$/i)).toBeDefined();
+    expect(within(nav).getByText(/^observe$/i)).toBeDefined();
+    expect(within(nav).getByText(/^change$/i)).toBeDefined();
     expect(within(nav).getByText(/^manage$/i)).toBeDefined();
     expect(within(nav).getByText(/^delivery$/i)).toBeDefined();
 

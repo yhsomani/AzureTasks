@@ -35,6 +35,7 @@ describe('Milestone 4 — Feature 26: Verified Auto-Closure Policy Engine', () =
       const decision = await engine.evaluateClosure(sampleTask, evidence, {
         targetDate: '2026-11-21',
         timezone: 'UTC',
+        autoCloseEnabled: true,
       });
 
       expect(decision.status).toBe('AUTO_CLOSE_ELIGIBLE');
@@ -60,6 +61,7 @@ describe('Milestone 4 — Feature 26: Verified Auto-Closure Policy Engine', () =
       const decision = await engine.evaluateClosure(sampleTask, evidence, {
         targetDate: '2026-11-21',
         timezone: 'UTC',
+        autoCloseEnabled: true,
       });
 
       expect(decision.status).toBe('AUTO_CLOSE_ELIGIBLE');
@@ -76,6 +78,7 @@ describe('Milestone 4 — Feature 26: Verified Auto-Closure Policy Engine', () =
       const decision = await engine.evaluateClosure(sampleTask, evidence, {
         targetDate: '2026-11-21',
         timezone: 'UTC',
+        autoCloseEnabled: true,
       });
 
       expect(decision.status).toBe('NEEDS_REVIEW');
@@ -101,6 +104,7 @@ describe('Milestone 4 — Feature 26: Verified Auto-Closure Policy Engine', () =
       const decision = await engine.evaluateClosure(sampleTask, evidence, {
         targetDate: '2026-11-21',
         timezone: 'UTC',
+        autoCloseEnabled: true,
       });
 
       expect(decision.status).toBe('NEEDS_REVIEW');
@@ -125,6 +129,7 @@ describe('Milestone 4 — Feature 26: Verified Auto-Closure Policy Engine', () =
       const decision = await engine.evaluateClosure(sampleTask, evidence, {
         targetDate: '2026-11-21',
         timezone: 'UTC',
+        autoCloseEnabled: true,
       });
 
       expect(decision.status).toBe('NEEDS_REVIEW');
@@ -133,6 +138,26 @@ describe('Milestone 4 — Feature 26: Verified Auto-Closure Policy Engine', () =
   });
 
   describe('Boundary & Error Handling', () => {
+    it('denies closure when explicit member closure consent is missing', async () => {
+      const evidence: DeliverableEvidence = {
+        sourceDate: '2026-11-21',
+        pullRequests: [{
+          title: 'verified work',
+          created_at: '2026-11-21T10:00:00Z',
+          isDraft: false,
+          commitsCount: 1,
+        }],
+      };
+
+      const decision = await engine.evaluateClosure(sampleTask, evidence, {
+        targetDate: '2026-11-21',
+        timezone: 'UTC',
+      });
+
+      expect(decision.status).toBe('NEEDS_REVIEW');
+      expect(decision.taskClosed).toBe(false);
+      expect(decision.reason).toContain('consent');
+    });
     it('defers evaluation on GitHub rate limit (HTTP 429)', async () => {
       const evidence: DeliverableEvidence = {
         pullRequests: [],
@@ -142,6 +167,7 @@ describe('Milestone 4 — Feature 26: Verified Auto-Closure Policy Engine', () =
 
       const decision = await engine.evaluateClosure(sampleTask, evidence, {
         targetDate: '2026-11-21',
+        autoCloseEnabled: true,
       });
 
       expect(decision.status).toBe('EVALUATION_DEFERRED');
@@ -158,6 +184,7 @@ describe('Milestone 4 — Feature 26: Verified Auto-Closure Policy Engine', () =
 
       const decision = await engine.evaluateClosure(sampleTask, evidence, {
         targetDate: '2026-11-21',
+        autoCloseEnabled: true,
       });
 
       expect(decision.status).toBe('NEEDS_REVIEW');
@@ -170,6 +197,7 @@ describe('Milestone 4 — Feature 26: Verified Auto-Closure Policy Engine', () =
       const decision = await engine.evaluateClosure(sampleTask, evidence, {
         targetDate: '2026-11-21',
         isLeave: true,
+        autoCloseEnabled: true,
       });
 
       expect(decision.status).toBe('EXEMPT_LEAVE');
@@ -194,6 +222,7 @@ describe('Milestone 4 — Feature 26: Verified Auto-Closure Policy Engine', () =
       const decision = await engine.evaluateClosure(sampleTask, evidence, {
         targetDate: '2026-11-21',
         timezone: 'Asia/Kolkata',
+        autoCloseEnabled: true,
       });
 
       expect(decision.status).toBe('AUTO_CLOSE_ELIGIBLE');

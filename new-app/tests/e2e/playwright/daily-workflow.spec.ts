@@ -15,7 +15,7 @@ test.describe('Daily Workflow Workspace Journeys', () => {
     await expect(page.getByRole('heading', { name: /My work/i })).toBeVisible();
   });
 
-  test('navigates between My Work, Today's Delivery, and Activity Stream', async ({ page }) => {
+  test("navigates between My Work, Today's Delivery, and Activity Stream", async ({ page }) => {
     // Click Today's delivery
     const summaryBtn = page.locator('#view-dashboard');
     await expect(summaryBtn).toBeVisible();

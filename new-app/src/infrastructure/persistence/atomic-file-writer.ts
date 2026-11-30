@@ -10,8 +10,7 @@ import { randomUUID } from 'node:crypto';
 
 export interface AtomicWriteOptions {
   /**
-   * File mode/permissions (default: 0o666).
-   * Use 0o600 for sensitive files like config/secrets.
+   * File mode/permissions (default: 0o600 for sensitive operational state).
    */
   mode?: number;
 
@@ -32,6 +31,16 @@ export interface AtomicWriteOptions {
   ensureDir?: boolean;
 }
 
+function syncDirectory(directoryPath: string): void {
+  if (process.platform === 'win32') return;
+  const directoryFd = fs.openSync(directoryPath, 'r');
+  try {
+    fs.fsyncSync(directoryFd);
+  } finally {
+    fs.closeSync(directoryFd);
+  }
+}
+
 export class AtomicFileWriter {
   /**
    * Atomically write text content to a file.
@@ -49,7 +58,7 @@ export class AtomicFileWriter {
     options: AtomicWriteOptions = {}
   ): void {
     const {
-      mode = 0o666,
+      mode = 0o600,
       encoding = 'utf-8',
       tempSuffix = randomUUID(),
       ensureDir = true,
@@ -70,6 +79,7 @@ export class AtomicFileWriter {
       fs.closeSync(fd);
       fd = undefined;
       fs.renameSync(tempPath, targetPath);
+      syncDirectory(targetDir);
     } catch (error) {
       // Clean up file descriptor if still open
       if (fd !== undefined) {
@@ -107,7 +117,7 @@ export class AtomicFileWriter {
     options: Omit<AtomicWriteOptions, 'encoding'> = {}
   ): void {
     const {
-      mode = 0o666,
+      mode = 0o600,
       tempSuffix = randomUUID(),
       ensureDir = true,
     } = options;
@@ -127,6 +137,7 @@ export class AtomicFileWriter {
       fs.closeSync(fd);
       fd = undefined;
       fs.renameSync(tempPath, targetPath);
+      syncDirectory(targetDir);
     } catch (error) {
       // Clean up file descriptor if still open
       if (fd !== undefined) {

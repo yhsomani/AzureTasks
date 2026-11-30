@@ -1,6 +1,6 @@
 # 3in1 Task Studio Documentation (Working Title)
 
-**Documentation status:** Reassessed 2026-11-28 — a proposed product blueprint is ready for stakeholder review; deployment, credential, storage, privacy, and other decisions remain open. Implementation is **not approved or started**.
+**Documentation status:** Reassessed 2026-11-29 at worktree revision `6d9d73994fb7f5d8a4265ae7aa053760a881e104` — the repository-wide static audit, canonical gap register, and improved-system map are available. Product, architecture, security, operations, QA, deployment, credential, storage, privacy, and other decisions remain open. Implementation is **not approved and was not performed by this audit**.
 
 All maintained project documentation is centralized in this directory. The existing source code is evidence, not authority.
 
@@ -11,11 +11,13 @@ All maintained project documentation is centralized in this directory. The exist
 | [SSOT.md](./SSOT.md) | **Single Source of Truth.** Target product vision, journeys, screen/module contracts, architecture, logical data schema, versioned HTTP wire contract, security, quality, operations, roadmap, and REQ-to-J/S/E/W traceability. |
 | [CURRENT_STATE_AUDIT.md](./CURRENT_STATE_AUDIT.md) | Evidence-based assessment of the checked-out implementation, contradictions, gaps, and recommended disposition. It does not redefine the target. |
 | [VALIDATION_AND_READINESS.md](./VALIDATION_AND_READINESS.md) | Cross-document validation, traceability checks, release blockers, ownership decisions, and documentation sign-off status. |
+| [PROJECT_GAP_REGISTER.md](./PROJECT_GAP_REGISTER.md) | **Canonical issue register.** Evidence revision, prioritized defects/risks/opportunities, dependencies, implementation packages, and verification requirements. |
+| [PROJECT_SYSTEM_MAP.md](./PROJECT_SYSTEM_MAP.md) | **Derived relationship map.** Mermaid mind map plus architecture, ERD, critical workflow, state, and module diagrams; it does not redefine target behavior. |
 | [WORKOPS_ER_ARCHIVE.svg](./WORKOPS_ER_ARCHIVE.svg) | Historical ER visualization; informative only. The entity contract in the SSOT is authoritative. |
 
 ## Implementation references (non-normative)
 
-These guides describe the current repository layout and commands. They do not define target behavior, authorize external operations, or override the SSOT and current-state audit.
+These guides describe the current repository layout and commands. They do not define target behavior, authorize external operations, or override the SSOT. The gap register is the sole detailed issue authority; current-state and readiness documents link to its stable issue IDs rather than duplicating every finding.
 
 | Document | Purpose |
 |---|---|

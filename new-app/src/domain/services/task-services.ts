@@ -6,6 +6,7 @@
 import { WorkItemRepository } from '../ports/repositories.js';
 import { Person } from '../entities/person.js';
 import { workdayEligibility, type WorkCalendar } from './work-calendar.js';
+import { requireTenantLifecycleTransition } from './policy-engine.js';
 import { 
   WorkItem, 
   DiscoveredTask, 
@@ -102,7 +103,7 @@ export class DuplicateDetector {
  * Builds field patch operations for task creation
  */
 export interface FieldPatchOperation {
-  op: 'add' | 'replace' | 'remove';
+  op: 'add' | 'replace' | 'remove' | 'test';
   path: string;
   value?: unknown;
 }
@@ -118,12 +119,19 @@ export interface BuildFieldOpsInput {
   copyEstimates: boolean;
   resetActualWork: boolean;
   defaultState: string;
+  tenantLifecycleMapping?: unknown;
   activeIterationPath?: string;
 }
 
 export class FieldCopyService {
   buildFieldPatchOperations(input: BuildFieldOpsInput): FieldPatchOperation[] {
     const { sourceWorkItem, newTitle, targetIsoDate, assignedTo, startTime, endTime, timezone, copyEstimates, resetActualWork, defaultState } = input;
+    const lifecycle = requireTenantLifecycleTransition({
+      tenantLifecycleMapping: input.tenantLifecycleMapping,
+    }, 'create');
+    if (lifecycle.toState.toLowerCase() !== defaultState.trim().toLowerCase()) {
+      throw new Error(`TENANT_STATE_MAPPING_MISMATCH: create state "${defaultState}" does not match the approved tenant state "${lifecycle.toState}".`);
+    }
     const ops: FieldPatchOperation[] = [];
 
     // Title override (mandatory)
@@ -133,7 +141,7 @@ export class FieldCopyService {
     ops.push({ op: 'add', path: '/fields/System.AssignedTo', value: assignedTo });
 
     // State
-    ops.push({ op: 'add', path: '/fields/System.State', value: defaultState });
+    ops.push({ op: 'add', path: '/fields/System.State', value: lifecycle.toState });
 
     // Start Date - default 09:30 wall-clock in configured timezone, stored as UTC
     const resolvedStartTime = startTime || '09:30';
@@ -174,9 +182,9 @@ export class FieldCopyService {
       }
     }
 
-    // Reset actual work if enabled
+    // A new task can inherit an explicitly approved estimate as remaining work,
+    // but completed work is actual evidence and must never be synthesized.
     if (resetActualWork) {
-      ops.push({ op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.CompletedWork', value: 0 });
       const sourceEstimate = sourceWorkItem.fields['Microsoft.VSTS.Scheduling.OriginalEstimate'];
       if (typeof sourceEstimate === 'number' && Number.isFinite(sourceEstimate) && sourceEstimate >= 0) {
         ops.push({ op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.RemainingWork', value: sourceEstimate });
@@ -386,6 +394,7 @@ export interface TaskExecutionContext {
   copyEstimates: boolean;
   resetActualWork: boolean;
   defaultState: string;
+  tenantLifecycleMapping?: unknown;
 }
 
 export class TaskExecutionService {
@@ -401,6 +410,10 @@ export class TaskExecutionService {
     plannedDate: PlannedDate,
     person: Person
   ): Promise<{ task: CreatedTask; relationResult: { copiedCount: number; failedCount: number; totalRelations: number } }> {
+    if (!person.hasActionConsent('create')) {
+      throw new Error(`CREATE_CONSENT_MISSING: member ${person.key} has no explicit create consent.`);
+    }
+
     // Build field operations
     const fieldOps = this.fieldCopy.buildFieldPatchOperations({
       sourceWorkItem: sourceTask.workItem,
@@ -413,6 +426,7 @@ export class TaskExecutionService {
       copyEstimates: context.copyEstimates,
       resetActualWork: context.resetActualWork,
       defaultState: context.defaultState,
+      tenantLifecycleMapping: context.tenantLifecycleMapping,
     });
 
     // Create work item

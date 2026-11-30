@@ -36,6 +36,25 @@ describe('work-item observation freshness', () => {
     expect(client.get).toHaveBeenCalledTimes(2);
   });
 
+  it('blocks provider mutation even when an embedded caller bypasses HTTP and scheduler guards', async () => {
+    const client = { post: vi.fn(), patch: vi.fn() };
+    const service = new AzureWorkItemService(client as unknown as AzureDevOpsClient);
+    process.env.WRITES_PAUSED = 'true';
+    try {
+      await expect(service.patchWorkItem(7, [])).rejects.toThrow(/write operations are paused/i);
+      await expect(service.copyRelations({ id: 1, rev: 1, fields: {}, relations: [] }, 7, ['related']))
+        .rejects.toThrow(/write operations are paused/i);
+      await expect(service.createWorkItemWithReconciliation('p', 'Task', [], {
+        title: 'T', assignedTo: 'a',
+      })).rejects.toThrow(/write operations are paused/i);
+
+      expect(client.post).not.toHaveBeenCalled();
+      expect(client.patch).not.toHaveBeenCalled();
+    } finally {
+      delete process.env.WRITES_PAUSED;
+    }
+  });
+
   it('expires observations after thirty seconds', async () => {
     const clock = vi.spyOn(Date, 'now').mockReturnValue(1000);
     const client = { get: vi.fn(async () => ({ id: 7, fields: {} })) };

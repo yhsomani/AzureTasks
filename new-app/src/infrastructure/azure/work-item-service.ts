@@ -639,12 +639,19 @@ export class AzureWorkItemService implements WorkItemRepository {
     return item;
   }
 
+  private assertWritesAllowed(operation: string): void {
+    if (process.env.WRITES_PAUSED?.trim().toLowerCase() === 'true') {
+      throw new Error(`Write operations are paused; ${operation} was not allowed.`);
+    }
+  }
+
   async createWorkItemWithReconciliation(
     project: string,
     workItemType: string,
     fieldOps: any[],
     reconciliationData: { title: string; assignedTo: string }
   ): Promise<CreatedTask> {
+    this.assertWritesAllowed('Azure work item creation');
     // First try to create
     try {
       const result = await this.client.post<WorkItem>(
@@ -678,6 +685,7 @@ export class AzureWorkItemService implements WorkItemRepository {
     targetId: number,
     copyableTypes: string[]
   ): Promise<{ copiedCount: number; failedCount: number; totalRelations: number }> {
+    this.assertWritesAllowed('Azure relation copy');
     this.workItemCache.delete(targetId);
     const relations = sourceWorkItem.relations || [];
     const copyable = relations.filter(r => copyableTypes.includes(r.rel));
@@ -747,6 +755,7 @@ export class AzureWorkItemService implements WorkItemRepository {
     fieldOps: any[],
     options?: { bypassRules?: boolean }
   ): Promise<WorkItem> {
+    this.assertWritesAllowed('Azure work item patch');
     const qs = options?.bypassRules ? '?bypassRules=true&api-version=7.0' : '?api-version=7.0';
     this.workItemCache.delete(id);
     try {

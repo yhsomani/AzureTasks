@@ -112,7 +112,7 @@ export class FileConfigRepository implements ConfigRepository {
         ...defaultConfig,
         ...overrides,
         ...envOverrides,
-        ...(process.env.GITHUB_TOKEN || process.env.GH_PAT
+        ...(process.env.NODE_ENV !== 'test' && (process.env.GITHUB_TOKEN || process.env.GH_PAT)
           ? { githubToken: process.env.GITHUB_TOKEN || process.env.GH_PAT }
           : {}),
         stopDayOfWeek,
@@ -278,6 +278,7 @@ export class FileConfigRepository implements ConfigRepository {
   }
 
   private loadEnvOverrides(): Partial<AppConfig> {
+    if (process.env.NODE_ENV === 'test') return {};
     const overrides: Partial<AppConfig> = {};
     const entries = fs.existsSync(this.envPath)
       ? parseDotenv(fs.readFileSync(this.envPath, 'utf-8'))
@@ -296,14 +297,14 @@ export class FileConfigRepository implements ConfigRepository {
 
   private getDefaultConfig(): AppConfig {
     return {
-      organization: process.env.AZURE_DEVOPS_ORG || 'BFLDevOpsOrg',
-      project: process.env.AZURE_DEVOPS_PROJECT || '3in1_Agile_Projects',
+      organization: process.env.NODE_ENV === 'test' ? 'TestOrg' : process.env.AZURE_DEVOPS_ORG || 'BFLDevOpsOrg',
+      project: process.env.NODE_ENV === 'test' ? 'TestProject' : process.env.AZURE_DEVOPS_PROJECT || '3in1_Agile_Projects',
       baseUrl: 'https://dev.azure.com',
       workItemType: '3in1 Task',
       taskSeries: '3in1_PWA_MyAccount',
       titlePrefix: '3in1_PWA_MyAccount |',
       startTime: '09:30',
-      timezone: process.env.AZURE_DEVOPS_TIMEZONE || 'Asia/Kolkata',
+      timezone: process.env.NODE_ENV === 'test' ? 'UTC' : process.env.AZURE_DEVOPS_TIMEZONE || 'Asia/Kolkata',
       skipWeekends: true,
       stopDay: 'THURSDAY',
       stopDayOfWeek: 4,

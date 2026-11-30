@@ -97,6 +97,7 @@ export class TaskExecutor {
       copyEstimates: this.config.copyEstimates,
       resetActualWork: this.config.resetActualWork,
       defaultState: this.config.defaultState,
+      tenantLifecycleMapping: this.config.tenantLifecycleMapping ?? this.config.lifecycleMapping ?? this.config.tenantMappings?.lifecycle,
     };
 
     return await this.execution.executeTask(

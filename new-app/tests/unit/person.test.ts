@@ -57,6 +57,38 @@ describe('person: Person entity', () => {
     expect(p.toConfig().assignedTo).toBe('a@b.com');
   });
 
+  it('does not implicitly opt members into lifecycle actions', () => {
+    const p = new Person({ key: 'p1', name: 'A', assignedTo: 'a@b.com' });
+    expect(p.hasActionConsent('create')).toBe(false);
+    expect(p.hasActionConsent('activate')).toBe(false);
+    expect(p.hasActionConsent('close')).toBe(false);
+  });
+
+  it('keeps create, activation, and closure consent independent', () => {
+    const p = new Person({
+      key: 'p1',
+      name: 'A',
+      assignedTo: 'a@b.com',
+      autoCreateEnabled: true,
+      autoActivateEnabled: false,
+      autoCloseEnabled: true,
+    });
+    expect(p.hasActionConsent('create')).toBe(true);
+    expect(p.hasActionConsent('activate')).toBe(false);
+    expect(p.hasActionConsent('close')).toBe(true);
+  });
+
+  it('treats explicit action consent denial as authoritative over legacy flags', () => {
+    const p = new Person({
+      key: 'p1', name: 'A', assignedTo: 'a@b.com',
+      actionConsents: { create: false, activate: false, close: false },
+      autoCreateEnabled: true,
+      autoActivateEnabled: true,
+      autoCloseEnabled: true,
+    });
+    expect(p.actionConsents).toEqual({ create: false, activate: false, close: false });
+  });
+
   it('preserves validated GitHub repository and branch scopes', () => {
     const p = new Person({ key: 'p', name: 'A', assignedTo: 'a@b.com',
       githubRepositories: ['team/repo'], githubBranches: ['main', 'release/v2'] });

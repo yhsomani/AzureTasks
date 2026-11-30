@@ -110,7 +110,9 @@ export async function buildApp(
   // explicitly injected deployment environment variables.
   if (configFilePath) {
     const resolved = path.resolve(process.cwd(), configFilePath);
-    dotenv.config({ path: path.join(path.dirname(resolved), '.env'), override: false, quiet: true });
+    if (process.env.NODE_ENV !== 'test') {
+      dotenv.config({ path: path.join(path.dirname(resolved), '.env'), override: false, quiet: true });
+    }
   }
 
   // Defense-in-depth: enforce strict TLS safety regardless of invocation pathway
@@ -150,19 +152,23 @@ export async function buildApp(
     : undefined;
   const config = await (configMigrationRepo ? configMigrationRepo.load() : configRepo.load());
 
-  const pat = process.env.AZURE_DEVOPS_PAT?.trim() || '';
+  const pat = process.env.NODE_ENV === 'test' ? '' : process.env.AZURE_DEVOPS_PAT?.trim() || '';
   if (pat) logger.registerSecret(pat);
 
-  const ghToken = (config.githubToken || process.env.GITHUB_TOKEN || process.env.GH_PAT)?.trim() || '';
+  const ghToken = (process.env.NODE_ENV === 'test'
+    ? config.githubToken
+    : config.githubToken || process.env.GITHUB_TOKEN || process.env.GH_PAT)?.trim() || '';
   if (ghToken) logger.registerSecret(ghToken);
 
-  const authSecret = process.env.API_AUTH_TOKEN?.trim() || '';
+  const authSecret = process.env.NODE_ENV === 'test' ? '' : process.env.API_AUTH_TOKEN?.trim() || '';
   if (authSecret) logger.registerSecret(authSecret);
 
   // Pass the live config object (not a snapshot) so organization/baseUrl edits
   // take effect without a restart; the PAT is resolved from the environment at
   // request time for the same reason.
-  const client = new AzureDevOpsClient(config);
+  const client = new AzureDevOpsClient(
+    process.env.NODE_ENV === 'test' ? { ...config, pat: '' } : config
+  );
 
   const workItemRepo = new AzureWorkItemService(client, () => config.timezone);
 
@@ -211,7 +217,7 @@ export async function buildApp(
   const datePlanning = new DatePlanningService();
 
   const githubClient = new GitHubClient({
-    get token() { return config.githubToken || process.env.GITHUB_TOKEN || process.env.GH_PAT; },
+    get token() { return process.env.NODE_ENV === 'test' ? '' : config.githubToken || process.env.GITHUB_TOKEN || process.env.GH_PAT; },
     get org() { return config.githubOrg || process.env.GITHUB_ORG; },
     apiUrl: config.githubApiUrl,
     get userSuffix() { return config.githubUserSuffix ?? process.env.GITHUB_USER_SUFFIX ?? '_bflghec'; },
@@ -253,6 +259,9 @@ export async function buildApp(
 
   // Wire scheduler to run task creation
   schedulerRepo.setScheduleFunction(async () => {
+    if (process.env.WRITES_PAUSED?.trim().toLowerCase() === 'true') {
+      throw new Error('Write operations are paused; scheduled creation was not allowed.');
+    }
     const result = await createTasks.execute({ all: true, yes: true });
     if (result.totalTaskFailureCount > 0 || result.totalRelationFailureCount > 0 ||
       result.personResults.some(p => (p.auditWarnings?.length ?? 0) > 0)) {
@@ -262,6 +271,9 @@ export async function buildApp(
 
   // Wire scheduler to run 5:30 PM task auto-activation
   schedulerRepo.setAutoActiveFunction(async () => {
+    if (process.env.WRITES_PAUSED?.trim().toLowerCase() === 'true') {
+      throw new Error('Write operations are paused; scheduled activation was not allowed.');
+    }
     logger.info('Scheduler: executing automated 5:30 PM task activation...');
     const result = await activateDailyTasks.execute({});
     logger.info(`Scheduler task activation finished: ${result.totalActivated} activated, ${result.totalAlreadyActive} already active, ${result.totalFailed} failed.`);
@@ -273,6 +285,9 @@ export async function buildApp(
 
   // Wire scheduler to run EOD task auto-closure
   schedulerRepo.setAutoCloseFunction(async () => {
+    if (process.env.WRITES_PAUSED?.trim().toLowerCase() === 'true') {
+      throw new Error('Write operations are paused; scheduled closure was not allowed.');
+    }
     logger.info('Scheduler: executing automated EOD task closure...');
     const result = await closeDailyTasks.execute({
       enforcePolicyGating: true,
@@ -286,7 +301,9 @@ export async function buildApp(
   });
 
   // Auto-start scheduler if configured and not explicitly suppressed
-  const shouldAutoStart = options.autoStartScheduler !== false && (config.schedulerEnabled || config.schedulerAutoStart);
+  const writesPaused = process.env.WRITES_PAUSED?.trim().toLowerCase() === 'true';
+  const shouldAutoStart = !writesPaused && options.autoStartScheduler !== false &&
+    (config.schedulerEnabled || config.schedulerAutoStart);
   if (shouldAutoStart) {
     logger.info('Auto-starting persistent scheduler on boot...');
     schedulerRepo.start();

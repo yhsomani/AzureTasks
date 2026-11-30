@@ -24,7 +24,12 @@ import {
 } from '../../domain/index.js';
 import type { FieldPatchOperation } from '../../domain/services/task-services.js';
 import { logger } from '../../infrastructure/logging/logger.js';
-import { VerifiedAutoClosurePolicyEngine, ClosureDecision } from '../../domain/services/policy-engine.js';
+import {
+  VerifiedAutoClosurePolicyEngine,
+  ClosureDecision,
+  assertLifecycleTransitionEvidence,
+  requireTenantLifecycleTransition,
+} from '../../domain/services/policy-engine.js';
 import { Role, AuthenticatedUser } from '../../infrastructure/auth/rbac.js';
 
 export interface CloseDailyTasksInput {
@@ -137,12 +142,13 @@ export class CloseDailyTasksUseCase {
 
       // 1. Resolve eligible team members
       const activeConfig = this.configRepo ? await this.configRepo.load() : this.config;
+      const closureMapping = requireTenantLifecycleTransition(activeConfig, 'close');
       let selectedPeople = activeConfig.people
         .filter(p => p.enabled !== false)
         .map(p => new Person(p));
 
       if (input.personKeys !== undefined) {
-        // Explicit key selection: respect the caller's list regardless of autoCloseEnabled.
+        // Explicit manual selection preserves scoped behavior; missing consent still blocks unattended all-member runs.
         if (!Array.isArray(input.personKeys) || input.personKeys.length === 0) {
           throw new Error('EOD closure requires at least one member when personKeys is provided.');
         }
@@ -261,7 +267,8 @@ export class CloseDailyTasksUseCase {
       const taskTitle = String(item.fields['System.Title'] || `Task #${taskId}`);
 
       const stateLower = currentState.trim().toLowerCase();
-      const isClosedState = ['closed', 'done', 'resolved', 'completed'].includes(stateLower);
+      const isClosedState = ['closed', 'done', 'resolved', 'completed'].includes(stateLower) ||
+        stateLower === closureMapping.toState.toLowerCase();
       const hasClosedDate = Boolean(
         item.fields['Microsoft.VSTS.Common.ClosedDate']
       );
@@ -291,6 +298,12 @@ export class CloseDailyTasksUseCase {
       }
 
       try {
+        const current = await this.workItemRepo.getWorkItem(taskId, { fresh: true });
+        if (current.id !== taskId) {
+          throw new Error(`LIFECYCLE_ASSIGNMENT_CHANGED: Fresh evidence for #${taskId} returned a different work item.`);
+        }
+        assertLifecycleTransitionEvidence(item, current, person, closureMapping, 'close');
+
         const plannedStart =
           item.fields['Custom.PlannedStartdate'] ||
           item.fields['Custom.PlannedStartDate'] ||
@@ -300,18 +313,24 @@ export class CloseDailyTasksUseCase {
         const actualEnd = item.fields['Custom.ActualEnddate'] ||
           item.fields['Custom.ActualEndDate'] || '';
 
-        const existingCompleted = readRecordedWorkHours(item.fields['Microsoft.VSTS.Scheduling.CompletedWork']);
+        const existingCompleted = readRecordedWorkHours(current.fields['Microsoft.VSTS.Scheduling.CompletedWork']);
         const closureCompletedWork = existingCompleted;
-        const closureRemainingWork = 0;
-        const ops: FieldPatchOperation[] = [
-          { op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.RemainingWork', value: closureRemainingWork },
+        const recordedRemainingWork = readRecordedWorkHours(current.fields['Microsoft.VSTS.Scheduling.RemainingWork']);
+        const closureRemainingWork = closureMapping.setRemainingWorkToZero ? 0 : recordedRemainingWork;
+        const ops: FieldPatchOperation[] = [{ op: 'test', path: '/rev', value: item.rev }];
+        if (closureMapping.setRemainingWorkToZero) {
+          ops.push({ op: 'add', path: '/fields/Microsoft.VSTS.Scheduling.RemainingWork', value: 0 });
+        }
+        ops.push(
           {
             op: 'add',
             path: '/fields/System.History',
-            value: `EOD closure requested at ${nowUtc}. Remaining Work set to ${closureRemainingWork}h. Recorded completed work and actual dates preserved.`,
+            value: closureMapping.setRemainingWorkToZero
+              ? `EOD closure requested at ${nowUtc}. Remaining Work set to 0h by approved tenant policy. Recorded completed work and actual dates preserved.`
+              : `EOD closure requested at ${nowUtc}. Recorded remaining work, completed work, and actual dates preserved.`,
           },
-          { op: 'add', path: '/fields/System.State', value: 'Closed' },
-        ];
+          { op: 'add', path: '/fields/System.State', value: closureMapping.toState },
+        );
 
         // Ask Azure to apply process rules without persisting the transition.
         // This prevents a remote mutation attempt when required evidence is absent.
@@ -519,7 +538,7 @@ export class CloseDailyTasksUseCase {
           try {
             const current = await this.workItemRepo.getWorkItem(taskId, { fresh: true });
             verified = current.id === taskId &&
-              String(current.fields['System.State'] || '').trim().toLowerCase() === 'closed' &&
+              String(current.fields['System.State'] || '').trim().toLowerCase() === closureMapping.toState.toLowerCase() &&
               matchesPerson(current.fields['System.AssignedTo'], person);
             if (!verified) auditWarning = `Azure accepted closure of #${taskId}, but final state and assignee could not be verified.`;
           } catch (readbackError) {
@@ -602,7 +621,7 @@ export class CloseDailyTasksUseCase {
           taskId,
           taskTitle,
           previousState: currentState,
-          newState: 'Closed',
+          newState: closureMapping.toState,
           plannedStartDate: String(plannedStart),
           actualStartDate: String(actualStart),
           actualEndDate: String(actualEnd),
@@ -622,8 +641,14 @@ export class CloseDailyTasksUseCase {
           verified: isDryRun ? false : verified,
         });
       } catch (err: any) {
-        totalFailed++;
-        logger.error(`Failed to close task #${taskId} for ${person.name}: ${err.message}`);
+        const errorMessage = err instanceof Error ? err.message : String(err);
+        const requiredEvidenceMissing = errorMessage.startsWith('REQUIRED_EVIDENCE_MISSING:');
+        if (requiredEvidenceMissing) {
+          totalNeedsReview++;
+        } else {
+          totalFailed++;
+        }
+        logger.error(`Failed to close task #${taskId} for ${person.name}: ${errorMessage}`);
         results.push({
           personKey: person.key,
           personName: person.name,
@@ -637,11 +662,13 @@ export class CloseDailyTasksUseCase {
           prCount: 0,
           prSourceDate: targetDate,
           isTodayPr: false,
-          htmlDescription: '',
-          summaryText: 'Failed to close task',
+          htmlDescription: String(item.fields['System.Description'] || ''),
+          summaryText: requiredEvidenceMissing ? errorMessage : 'Failed to close task',
           patchOperations: [],
-          status: 'failed',
-          error: err.message,
+          status: requiredEvidenceMissing ? 'needs_review' : 'failed',
+          policyStatus: requiredEvidenceMissing ? 'NEEDS_REVIEW' : undefined,
+          error: errorMessage,
+          auditWarning: requiredEvidenceMissing ? errorMessage : undefined,
         });
       }
     }

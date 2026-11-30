@@ -164,12 +164,18 @@ describe('Feature #36: Production Observability & Prometheus Telemetry', () => {
       autoClose: false,
       maxRetries: 3,
       initialRetryDelayMs: 1000,
+      tenantLifecycleMapping: {
+        create: { toState: 'New' },
+        activate: { fromStates: ['New'], toState: 'Active' },
+        close: { fromStates: ['Active'], toState: 'Closed' },
+      },
       people: [
         {
           key: 'alex',
           name: 'Alex Dev',
           assignedTo: 'alex@workops.test',
           enabled: true,
+          autoCreateEnabled: true,
         },
       ],
     };

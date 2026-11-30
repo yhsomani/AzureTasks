@@ -8,7 +8,11 @@ export interface PersonConfig {
   name: string;          // Display name
   assignedTo: string;    // Email, UPN, displayName, or identity descriptor
   enabled?: boolean;     // Defaults to true
-  autoCloseEnabled?: boolean; // Whether this person's tasks are included in EOD auto-closure. Defaults to true.
+  autoCreateEnabled?: boolean; // Explicit consent for automatic creation; missing defaults to false.
+  autoActivateEnabled?: boolean; // Explicit consent for automatic activation; missing defaults to false.
+  autoActiveEnabled?: boolean; // Legacy alias for autoActivateEnabled.
+  autoCloseEnabled?: boolean; // Explicit consent for automatic closure; missing defaults to false.
+  actionConsents?: Partial<Record<'create' | 'activate' | 'close', boolean>>;
   sourceTaskId?: number; // Optional per-person source work item override
   pod?: string;          // Team or POD name
   role?: string;         // Role in the company
@@ -304,7 +308,10 @@ export class Person {
   readonly name: string;
   readonly assignedTo: string;
   readonly enabled: boolean;
+  readonly autoCreateEnabled: boolean;
+  readonly autoActivateEnabled: boolean;
   readonly autoCloseEnabled: boolean;
+  readonly actionConsents: Readonly<Record<'create' | 'activate' | 'close', boolean>>;
   readonly sourceTaskId?: number;
   readonly pod?: string;
   readonly role?: string;
@@ -325,7 +332,15 @@ export class Person {
     this.name = config.name;
     this.assignedTo = config.assignedTo;
     this.enabled = config.enabled ?? true;
-    this.autoCloseEnabled = config.autoCloseEnabled !== false; // Defaults to true
+    this.autoCreateEnabled = config.actionConsents?.create ?? config.autoCreateEnabled ?? false;
+    this.autoActivateEnabled = config.actionConsents?.activate ??
+      config.autoActivateEnabled ?? config.autoActiveEnabled ?? false;
+    this.autoCloseEnabled = config.actionConsents?.close ?? config.autoCloseEnabled ?? false;
+    this.actionConsents = Object.freeze({
+      create: this.autoCreateEnabled,
+      activate: this.autoActivateEnabled,
+      close: this.autoCloseEnabled,
+    });
     this.sourceTaskId = config.sourceTaskId;
     this.pod = config.pod;
     this.role = config.role;
@@ -351,13 +366,20 @@ export class Person {
     return this.key;
   }
 
+  hasActionConsent(action: 'create' | 'activate' | 'close'): boolean {
+    return this.actionConsents[action] === true;
+  }
+
   toConfig(): PersonConfig {
     return {
       key: this.key,
       name: this.name,
       assignedTo: this.assignedTo,
       enabled: this.enabled,
+      autoCreateEnabled: this.autoCreateEnabled,
+      autoActivateEnabled: this.autoActivateEnabled,
       autoCloseEnabled: this.autoCloseEnabled,
+      actionConsents: { ...this.actionConsents },
       sourceTaskId: this.sourceTaskId,
       pod: this.pod,
       role: this.role,

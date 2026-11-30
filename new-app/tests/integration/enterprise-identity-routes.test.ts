@@ -69,25 +69,35 @@ describe('Milestone 4 Integration: Enterprise Identity, RBAC, Attribution & Poli
       findCandidateTasks: vi.fn().mockResolvedValue([
         {
           id: 6001,
+          rev: 1,
           fields: {
             'System.Title': `3in1_PWA_MyAccount | ${formattedDayMonth}`,
-            'System.State': 'In Progress',
+            'System.State': 'Active',
             'System.AssignedTo': 'dev1@workops.test',
             'Custom.PlannedStartdate': `${todayIso}T04:00:00.000Z`,
             'Custom.PlannedStartDate': `${todayIso}T04:00:00.000Z`,
           },
         },
       ]),
-      getWorkItem: vi.fn().mockImplementation((id: number) =>
-        Promise.resolve({
+      getWorkItem: vi.fn()
+        .mockImplementationOnce((id: number) => Promise.resolve({
           id,
+          rev: 1,
+          fields: {
+            'System.Title': `3in1_PWA_MyAccount | ${formattedDayMonth}`,
+            'System.State': 'Active',
+            'System.AssignedTo': 'dev1@workops.test',
+          },
+        }))
+        .mockImplementation((id: number) => Promise.resolve({
+          id,
+          rev: 2,
           fields: {
             'System.Title': `3in1_PWA_MyAccount | ${formattedDayMonth}`,
             'System.State': 'Closed',
             'System.AssignedTo': 'dev1@workops.test',
           },
-        })
-      ),
+        })),
       patchWorkItem: vi.fn().mockResolvedValue({ id: 6001, fields: { 'System.State': 'Closed' } }),
       createWorkItemWithReconciliation: vi.fn().mockResolvedValue({ id: 7001, fields: {} }),
     };
@@ -119,12 +129,18 @@ describe('Milestone 4 Integration: Enterprise Identity, RBAC, Attribution & Poli
       taskSeries: '3in1_PWA_MyAccount',
       timezone: 'UTC',
       cycleAnchorDay: 4,
+      tenantLifecycleMapping: {
+        create: { toState: 'New' },
+        activate: { fromStates: ['New'], toState: 'Active' },
+        close: { fromStates: ['Active'], toState: 'Closed', setRemainingWorkToZero: true },
+      },
       people: [
         {
           key: 'dev1',
           name: 'Dev One',
           assignedTo: 'dev1@workops.test',
           enabled: true,
+          autoCreateEnabled: true,
           autoCloseEnabled: true,
         },
       ],

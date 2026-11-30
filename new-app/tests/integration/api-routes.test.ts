@@ -145,6 +145,23 @@ describe('API routes', () => {
     }
   });
 
+  it('enforces WRITES_PAUSED for every embedded server instance', async () => {
+    process.env.WRITES_PAUSED = 'true';
+    const isolated = new AppServer(makeDeps(), 0);
+    try {
+      const port = await isolated.start();
+      const write = await fetch(`http://127.0.0.1:${port}/api/tasks/execute`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: true, all: true }),
+      });
+      expect(write.status).toBe(403);
+    } finally {
+      delete process.env.WRITES_PAUSED;
+      await isolated.stop();
+    }
+  });
+
   it('coalesces overlapping identical Explorer requests without retaining completed responses', async () => {
     const execute = vi.spyOn(deps.exploreTasks, 'execute');
     const original = execute.getMockImplementation();
@@ -726,7 +743,7 @@ describe('API routes', () => {
   it('serves the SPA at /', async () => {
     const res = await json('/');
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain('3in1 Task Studio');
+    expect(await res.text()).toContain('3in1 Work');
   });
 });
 

@@ -6,10 +6,14 @@
 | Phase | Documentation only |
 | Documentation gate | Proposed blueprint prepared; material decisions and reviewer sign-off are pending |
 | Implementation gate | Not approved; code work must not begin |
+| Latest audit revision | `6d9d73994fb7f5d8a4265ae7aa053760a881e104` (2026-11-29, pre-existing dirty worktree) |
+| Runtime/build/test execution | Not run: separate command-manifest approval was unavailable; static evidence only |
 
 ## 1. Decision
 
 The centralized package specifies a broad proposed product blueprint and separates observed implementation from target behavior. It is not yet implementation-ready for execution: deployment/operator scope, credential custody, database/platform, data protection, retention, tenant semantics, and several external operational decisions remain unapproved.
+
+The 2026-11-29 static reassessment adds concrete release blockers and an approval-ready package sequence in [PROJECT_GAP_REGISTER.md](./PROJECT_GAP_REGISTER.md). It does not authorize implementation and does not replace exact-SHA product tests. The report found critical correctness, data-integrity, security-boundary, test-isolation, and AI-agent-environment gaps. The system relationship view is [PROJECT_SYSTEM_MAP.md](./PROJECT_SYSTEM_MAP.md).
 
 Approval is required before implementation. The proposed local-only, single-operator profile and OS credential-vault recommendation are not represented as user-approved. The blocking decisions are listed in SSOT §21 and this report; no release or production-readiness claim follows from this documentation.
 
@@ -30,10 +34,10 @@ Approval is required before implementation. The proposed local-only, single-oper
 | AI capability and automation opportunities | SSOT reassessment addendum | Complete with no-autonomous-write boundary |
 | Testing/quality/acceptance | SSOT §§16–17, 20 | Complete |
 | Deployment, backup, recovery and operations | SSOT §§15, 19–20, 27 | Proposed local profile; deployment, credential, encryption and recovery approvals/evidence open |
-| Current-state cross-check | Current-State Product Audit; source baseline `80ea80c6e804b21d06274d5bd94746248e66f4c9`; HEAD `e3c276ccdd1b2969010dd22517a460cd3a49d2f7` | Source tree unchanged between inspected baseline and HEAD; tests/build/live behavior not executed |
+| Current-state cross-check | Frozen audit at source baseline `80ea80c6…` / HEAD `e3c276cc…`; 2026-11-29 static reassessment at `6d9d739…` | Superseded baseline is preserved only as frozen evidence. The current worktree has pre-existing source/test/CI modifications; tests/build/live behavior were not executed. |
 | Product/technical decision status | SSOT §21; DEC-001–DEC-014 | Open; proposal defaults are not treated as approvals |
-| Documentation consolidation | All maintained docs centralized under `docs/` | Complete |
-| Code-level change verification | Git status/diff path classification | Passed: documentation paths only |
+| Documentation consolidation | Maintained authority docs and new audit artifacts | Complete for this audit; detailed issue authority is the gap register |
+| Code-level change verification | Git status/diff path classification | Current audit outputs are documentation-only, but unrelated pre-existing protected-path modifications remain. Final clean-baseline classification is unresolved and cannot be represented as a repository-wide PASS. |
 
 ## 3. Traceability validation
 
@@ -166,20 +170,22 @@ Documentation completion does not satisfy these gates:
 - Operational monitoring, alert routes, support ownership and emergency pause test.
 - Product, architecture, security/privacy, QA and local-operations sign-off.
 
-## 8. Documentation-only boundary check
+## 8. Audit boundary and verification status
 
-The initial worktree was clean at HEAD `e3c276ccdd1b2969010dd22517a460cd3a49d2f7`. The current assessment edited documentation only. All maintained Markdown and the historical ER diagram are centralized under `docs/`; `new-app/data.txt` is an application data artifact, not treated as documentation, and was not moved or read. The hidden `.agents/` inventory contains code/test artifacts and placeholders, not maintained documentation.
+The 2026-11-28 evidence was frozen at `e3c276ccdd1b2969010dd22517a460cd3a49d2f7`. The 2026-11-29 audit revision is `6d9d73994fb7f5d8a4265ae7aa053760a881e104`; the checkout already contains modified and untracked runtime/test/CI files. This audit did not create or attribute those changes.
 
 | Check | Result |
 |---|---|
-| Tracked/untracked path classification | Changes made by this reassessment are limited to Markdown files under `docs/`; no source, runtime, configuration, dependency, test, database, CI/CD, chart, container, or deployment path changed. No changes were staged. |
-| Documentation locations | All tracked Markdown and the ER SVG are under `docs/` or `docs/archive/`; no maintained project Markdown remains at root or under `new-app/`. The `new-app/data.txt` asset is treated as data, not a document. |
-| Archive policy | Historical docs remain under `docs/archive/` and are explicitly non-normative; `docs/README.md` is the index and SSOT is the only normative specification. Old content must not override requirements. |
-| Database Git hygiene | No database artifact is tracked. Existing `new-app/.gitignore` excludes `data/`, SQLite database/sidecar files and backup patterns; W05 adds a tracked-index/CI guard as implementation acceptance. |
-| Documentation links and consistency | Local links and anchors in maintained docs are checked in the final verification; archived source links remain historical and may be stale. |
-| Tests/builds/live calls | Not run because the phase is documentation-only; the shell also lacks `node`. Existing tests and CI were inspected. No database or provider operation was performed. |
+| Audit output path scope | New audit changes are limited to the exact maintained documentation allowlist; pre-existing source/test/CI worktree changes remain visible and were not modified by the audit. |
+| Protected source/data state | No `.env`, database row, `people.json`, journal, or credential value was read. No provider, deployment, scheduler, or persisted automation was started. |
+| Documentation authority | `SSOT.md` remains normative; [PROJECT_GAP_REGISTER.md](./PROJECT_GAP_REGISTER.md) is the sole detailed evidence issue register; [PROJECT_SYSTEM_MAP.md](./PROJECT_SYSTEM_MAP.md) is a derived view, not a competing spec. |
+| Archive policy | Historical docs remain untouched under `docs/archive/` and are non-normative. 157 archived local links are stale; maintained documentation links were reported clean before this update and must be rechecked at the final checkpoint. |
+| EGM use | Official local/upstream EGM `0.1.1` / `46933754e63c…` was inspected. The host reported fresh-context plan and artifact reviews during this audit; outputs were retained only in session evidence, not in the checkout, so they are supporting audit evidence rather than release or runtime isolation proof. |
+| Command safety | A manifest classified npm, build, Playwright, DB/export, provider, AI-wrapper, and CI commands. The separate manifest approval was unavailable, so no npm/build/test/browser command ran. |
+| Tests/builds/live calls | Not run in this audit. No PASS or release claim is made. Static type-level/runtime findings are candidates until the implementation-start evidence gate. |
+| Worktree verification | Final tracked/untracked and protected-path reconciliation remains required after the last documentation edit. |
 
-This boundary check applies to the working tree at completion; it is not a production or release certification.
+This boundary check is audit evidence only; it is not a production, release, build, runtime, or security certification.
 
 ## 9. Sign-off
 

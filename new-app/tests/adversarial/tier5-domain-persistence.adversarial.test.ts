@@ -99,6 +99,11 @@ describe('Tier 5 Adversarial Hardening: Domain, Application & Relational Persist
     initialRetryDelayMs: 50,
     githubOrg: 'adversarial-gh-org',
     githubUserSuffix: '_workops',
+    tenantLifecycleMapping: {
+      create: { toState: 'New' },
+      activate: { fromStates: ['New'], toState: 'Active' },
+      close: { fromStates: ['Active'], toState: 'Closed', setRemainingWorkToZero: true },
+    },
     people: [
       {
         key: 'dev1',
@@ -107,6 +112,8 @@ describe('Tier 5 Adversarial Hardening: Domain, Application & Relational Persist
         enabled: true,
         role: 'Developer',
         githubUsername: 'dev1_workops',
+        autoCreateEnabled: true,
+        autoCloseEnabled: true,
       },
     ],
   };

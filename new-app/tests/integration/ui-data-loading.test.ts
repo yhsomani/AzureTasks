@@ -116,10 +116,78 @@ describe('React SPA API client data-loading contracts', () => {
 
     await api.get('/api/auto-closure/config');
     await api.put('/api/auto-closure/config', { enabled: true, rules: [] });
+    await api.get('/api/auto-closure/config');
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
     const [, putInit] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
     expect(putInit.method).toBe('PUT');
     expect((putInit.headers as Headers).get('Content-Type')).toBe('application/json');
+  });
+
+  it('invalidates a shared read by every tag supplied by coalesced consumers', async () => {
+    const resolvers: Array<(response: Response) => void> = [];
+    const fetchMock = vi.fn(() => new Promise<Response>((resolve) => {
+      resolvers.push(resolve);
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const first = api.get('/api/tagged', { cacheTags: ['primary'] });
+    const second = api.get('/api/tagged', { cacheTags: ['secondary'] });
+    const refresh = api.get('/api/tagged', { cacheTags: ['secondary'], skipCache: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    api.invalidateCacheTags(['secondary']);
+    for (const resolve of resolvers) {
+      resolve(
+        new Response(JSON.stringify({ success: true, data: { tagged: true } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+    }
+    await expect(first).resolves.toEqual({ tagged: true });
+    await expect(second).resolves.toEqual({ tagged: true });
+    await expect(refresh).resolves.toEqual({ tagged: true });
+    expect(api.cacheSize()).toBe(0);
+  });
+
+  it('coalesces identical reads, caps completed cache entries, and blocks invalidated generations', async () => {
+    let resolveOld!: (response: Response) => void;
+    const fetchMock = vi.fn((url: string) => {
+      if (url === '/api/slow') {
+        return new Promise<Response>((resolve) => {
+          resolveOld = resolve;
+        });
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ success: true, data: { url } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }),
+      );
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const first = api.get('/api/slow', { cacheTags: ['coverage'] });
+    const second = api.get('/api/slow', { cacheTags: ['coverage'] });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    api.invalidateCache('/api/slow');
+    resolveOld(
+      new Response(JSON.stringify({ success: true, data: { stale: true } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
+    await expect(first).resolves.toEqual({ stale: true });
+    await expect(second).resolves.toEqual({ stale: true });
+
+    for (let index = 0; index < 60; index += 1) {
+      await api.get(`/api/bounded/${index}`);
+    }
+    expect(api.cacheSize()).toBe(50);
+
+    await api.invalidateCache('/api/bounded');
+    expect(api.cacheSize()).toBe(0);
   });
 });

@@ -120,41 +120,55 @@ export class ExecuteTasksUseCase {
       const personSummaryMap = new Map<string, { tasksCount: number; taskIds: number[] }>();
       const results: Array<{ id: number; title: string; personKey: string; isoDate: string }> = [];
 
-      for (const item of snapshot.items) {
+      const preparedItems: Array<{
+        item: PlanSnapshot['items'][number];
+        sourceTask: NonNullable<PlanSnapshot['items'][number]['sourceTask']>;
+        sourcePerson: Person;
+        fieldOps: ReturnType<FieldCopyService['buildFieldPatchOperations']>;
+      }> = [];
+
+      if (!input.dryRun) {
+        for (const item of snapshot.items) {
+          if (!item.sourceTask) {
+            if (process.env.NODE_ENV === 'production') {
+              throw new Error(`PLAN_INVALID: Approved item '${item.title}' has no source task snapshot; regenerate the plan.`);
+            }
+            item.sourceTask = { id: item.sourceTaskId || 0, rev: 1, fields: {}, relations: [] };
+          }
+
+          const configuredPerson = this.config.people.find(person => person.key === item.personKey);
+          if (!configuredPerson || configuredPerson.assignedTo.trim().toLowerCase() !== item.assignedTo.trim().toLowerCase()) {
+            throw new Error(`CREATE_IDENTITY_MISMATCH: Approved plan member '${item.personKey}' no longer matches the configured assignment.`);
+          }
+          const sourcePerson = new Person(configuredPerson);
+          if (!sourcePerson.enabled) {
+            throw new Error(`CREATE_MEMBER_DISABLED: member ${item.personKey} is disabled and cannot execute the approved plan.`);
+          }
+          if (!sourcePerson.hasActionConsent('create')) {
+            throw new Error(`CREATE_CONSENT_MISSING: member ${item.personKey} has no explicit create consent.`);
+          }
+          const sourceTask = item.sourceTask;
+          const fieldOps = new FieldCopyService().buildFieldPatchOperations({
+            sourceWorkItem: sourceTask,
+            newTitle: item.title,
+            targetIsoDate: item.targetIsoDate,
+            assignedTo: item.assignedTo,
+            startTime: this.config.startTime,
+            timezone: this.config.timezone,
+            copyEstimates: this.config.copyEstimates,
+            resetActualWork: this.config.resetActualWork,
+            defaultState: this.config.defaultState,
+            tenantLifecycleMapping: this.config.tenantLifecycleMapping ?? this.config.lifecycleMapping ?? this.config.tenantMappings?.lifecycle,
+          });
+          preparedItems.push({ item, sourceTask, sourcePerson, fieldOps });
+        }
+      }
+
+      for (const { item, sourceTask, sourcePerson, fieldOps } of preparedItems) {
         let createdWorkItemId: number | undefined;
         let relationCopyStatus: 'SUCCESS' | 'PARTIAL' | 'FAILED' = 'SUCCESS';
 
-        if (!item.sourceTask && !input.dryRun) {
-          if (process.env.NODE_ENV === 'production') {
-            throw new Error(`PLAN_INVALID: Approved item '${item.title}' has no source task snapshot; regenerate the plan.`);
-          }
-          item.sourceTask = { id: item.sourceTaskId || 0, rev: 1, fields: {}, relations: [] };
-        }
-
-        if (input.dryRun) {
-          continue;
-        }
-
-        const sourceTask = item.sourceTask!;
-        const fieldOps = new FieldCopyService().buildFieldPatchOperations({
-          sourceWorkItem: sourceTask,
-          newTitle: item.title,
-          targetIsoDate: item.targetIsoDate,
-          assignedTo: item.assignedTo,
-          startTime: this.config.startTime,
-          timezone: this.config.timezone,
-          copyEstimates: this.config.copyEstimates,
-          resetActualWork: this.config.resetActualWork,
-          defaultState: this.config.defaultState,
-        });
-        const sourcePerson = new Person({
-          key: item.personKey,
-          name: item.personName,
-          assignedTo: item.assignedTo,
-        });
-
-        if (!input.dryRun) {
-          try {
+        try {
             // Attempt creation via Azure repo if configured and accessible
             const created = await this.workItemRepo.createWorkItemWithReconciliation(
               this.config.project,
@@ -194,10 +208,9 @@ export class ExecuteTasksUseCase {
             if (!verified) {
               throw new Error(`PLAN_EXECUTION_UNVERIFIED: Azure work item #${createdWorkItemId} could not be verified after creation.`);
             }
-          } catch (err: any) {
-            logger.warn(`Azure work item creation failed for '${item.title}': ${err.message}`);
-            throw new Error(`Azure work item creation failed: ${err.message}`);
-          }
+        } catch (err: any) {
+          logger.warn(`Azure work item creation failed for '${item.title}': ${err.message}`);
+          throw new Error(`Azure work item creation failed: ${err.message}`);
         }
 
         const journalId = `j_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`;

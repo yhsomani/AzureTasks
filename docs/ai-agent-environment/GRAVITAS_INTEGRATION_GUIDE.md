@@ -32,7 +32,7 @@ Within the `AzureTasks` (3in1 Task Studio) 4-stage engineering pipeline, GRAVITA
 ```text
 STAGE 1: EGM (v0.1.1)          STAGE 2: GRAVITAS (v4.0.0)         STAGE 3: ECC (v2.2.3)          STAGE 4: GRAVITAS + ECC + EGM
 Pre-Code Spec & Goldfish  -->  Task Contract, Ceremony       -->  255 Domain Skills, TDD,   -->  Owned Hash-Chained Validator
-Adversarial Critique           Controller & Scope Containment     120/121 Rules & Memory         Ledger + Quality + Drift Gate
+Adversarial Critique           Controller & Scope Containment     121 Rules & Memory            Ledger + Quality + Drift Gate
   /egm-brainstorm                .gravitas-core/contract-*          /tdd, typescript-patterns      ./scripts/ai-env/gravitas
   /egm-draft -> /egm-review      gravitas decide & context          ecc-memory-mcp, hooks            validator / verify
   /egm-resolve                   SHA-256 Read-Before-Write          72 specialist agents           /quality-gate + /egm-drift-report
@@ -121,15 +121,13 @@ Defined in `.gravitas-core/rules/gravitas-invariants.md` and `.gravitas-core/ski
 
 ## 3. Contract Modes, Shell Capability Lattice, Grounding & Evidence Ledger
 
-### 3.1 The 8 Task Contract Modes (`gravitas_policy.py`)
+### 3.1 Schema-authoritative task contract modes
 
-Every Gravitas contract specifies a `mode` governing permitted mutation classes:
+The checked `.gravitas-core/schemas/contract.json` is authoritative. It accepts these canonical modes: `answer`, `research`, `plan`, `review`, `debug`, `implement`, `migration`, and `security-review`, plus compatibility aliases `plan-only` and `review-only`.
 
-| Category | Modes | Allowed Action Classes & Enforcement |
-|---|---|---|
-| **Read-Only Modes (`5`)** | `explore`, `plan` (alias `plan-only`), `review` (alias `review-only`), `debug-readonly`, `triage` | Permits `none` (reads, searches, non-mutating diagnostics). Hard-denies all `write`, `mutation`, and `destructive` actions. Use these modes in `AzureTasks` while `docs/README.md` phase boundary is active for `new-app/`. |
-| **Mutating Modes (`2`)** | `implement`, `refactor` | Permits edits strictly inside `allowed_write_scope` **only after** content-hashed Read-Before-Write grounding passes and zero unresolved exact-retry fingerprints match. Destructive commands trigger `force_ask` / `deny`. |
-| **Verification Mode (`1`)** | `verify-only` | Hard-denies source/config file edits while permitting validator and test execution (`gravitas validator`, `gravitas verify`). |
+`explore`, `debug-readonly`, `triage`, `refactor`, and `verify-only` are not schema enum values in this revision. Do not generate a contract with those names. A user may still describe a task as refactoring or verification, but its contract must use a schema-valid mode and its `allowed_write_scope`/validators must express the narrower intent.
+
+During the `docs/` phase, use `plan`, `review`, `research`, or `answer` with an explicit documentation-only allowlist. In the checked VS Code Copilot/Claude configuration, Gravitas is instructional and CLI-assisted unless a native host adapter is added: the scope/read-before-write/anti-retry rules are not machine-intercepted by mounted hooks. Treat shell/test execution as normal user-privileged work and use a separate manifest/approval gate.
 
 ### 3.2 Tokenizer Shell Capability Lattice (`gravitas_action.py`)
 
@@ -147,7 +145,7 @@ Rather than brittle substring regexes, `gravitas_action.py` parses shell invocat
    - Before modifying an existing file, `pre_tool.py` / `gravitas guard` verifies **(a)** the file was read in the current session, and **(b)** its current on-disk `SHA-256` matches the last recorded read digest. If a linter, formatter, generator, or human changed the file since the agent read it, the write is blocked until re-read.
 2. **Exact-Retry Fingerprint Circuit Breaker**:
    - Every failed tool or shell action writes a deterministic 16-hex `SHA-256` `action_fingerprint` to `failures.jsonl`.
-   - Re-submitting the identical `(tool, target, command_or_edit)` fingerprint is rejected until the agent records a root-cause diagnosis via `./scripts/ai-env/gravitas resolve-failure --fingerprint <hex> --reason "<diagnosis>" --file <path>`, re-reads the target, and runs verification.
+   - Re-submitting the identical fingerprint is blocked by the upstream policy model until a diagnosis is recorded. In a host where the CLI is used manually, invoke it with an explicit session and concrete values, for example `SESSION=.gravitas/sessions/example-session; FINGERPRINT=0123456789abcdef; ./scripts/ai-env/gravitas resolve-failure --session-dir "$SESSION" --fingerprint "$FINGERPRINT" --reason "root cause" --file new-app/src/example.ts`, then re-read and verify.
 
 ### 3.4 SHA-256 Hash-Chained Evidence Ledger & Per-Validator Reduction
 
@@ -166,11 +164,11 @@ Rather than brittle substring regexes, `gravitas_action.py` parses shell invocat
 |---|---|---|---|
 | **`gravitas`** | **Installed & Symlinked** | `.gravitas-core/skills/gravitas/SKILL.md` (`165` lines) | Core reliability kernel: 6 invariants, 8 contract modes, `decide()` ceremony matrix, verification hierarchy, conditional specialist delegation, and effort profiles (`fast`, `balanced`, `strict`). Bundled with `7` `references/*.md` (`reconnaissance`, `task-contract`, `reasoning`, `verification`, `recovery`, `delegation`, `model-routing`), `9` `resources/*.md` (`adversarial-critique`, `anti-rationalization`, `context-management`, `gemini-native`, `memory-protocol`, `persona-protocol`, `subagent-patterns`, `tool-orchestration`, `verification-engine`), `PROMPT-TEMPLATE.md`, `SESSION_FAILURES.md`, and `5` helper scripts (`detect_project.py`, `doctor.py`, `verify.py`, `verify.sh`, `run-checks.sh`). |
 | **`gravitas-highstakes`** | **Installed & Symlinked** | `.gravitas-core/skills/gravitas-highstakes/SKILL.md` (`79` lines) | Mandatory safety gate before touching auth, credentials (`DEC-002`), database schemas/migrations (`DEC-003`), local/shared ingress (`DEC-011`), deletions, or deployment configs: requires blast-radius map, non-destructive dry-run, rollback plan, and explicit human checkpoint. |
-| `gravitas-python`, `gravitas-typescript`, `gravitas-perf`, `gravitas-security` | **Intentionally Excluded** (`4` repo-only micro-skills) | `.tools/gravitas-src/{skills,plugins}/` only | Omitted from upstream wheel/`dist/` packaging and excluded from `AzureTasks` because ECC `v2.2.3` already provides far deeper, stack-complete equivalents (`python-patterns`, `typescript-patterns`, `latency-critical-systems`, `security-review`, `web-perimeter-owasp-2025-audit`, and `120`/`121` path-scoped rules). |
+| `gravitas-python`, `gravitas-typescript`, `gravitas-perf`, `gravitas-security` | **Intentionally Excluded** (`4` repo-only micro-skills) | `.tools/gravitas-src/{skills,plugins}/` only | Omitted from upstream wheel/`dist/` packaging and excluded from `AzureTasks` because ECC `v2.2.3` already provides far deeper, stack-complete equivalents (`python-patterns`, `typescript-patterns`, `latency-critical-systems`, `security-review`, `web-perimeter-owasp-2025-audit`, and `121` path-scoped rules). |
 
-### 4.2 Conditional Specialist Subagents (`4` Installed, AgentShield-Verified)
+### 4.2 Conditional Specialist Subagents (`4` Installed)
 
-All four v4 conditional specialists are installed in `.gravitas-core/copilot-agents/*.agent.md` (VS Code Copilot) and `.claude/agents/gravitas-*.md` (Claude Code), hardened with `## Prompt Defense Baseline` (`0` critical AgentShield findings):
+All four v4 conditional specialists are installed in `.gravitas-core/copilot-agents/*.agent.md` and `.claude/agents/gravitas-*.md` and contain `## Prompt Defense Baseline`. No fresh AgentShield `0`-critical claim is made by the 2026-11-29 audit.
 
 | Agent ID | Copilot Profile | Claude Agent | Spawn Condition (`gravitas decide`) & Role |
 |---|---|---|---|
@@ -183,26 +181,26 @@ All four v4 conditional specialists are installed in `.gravitas-core/copilot-age
 
 ### 4.3 All 18 `gravitas` CLI Subcommands (`./scripts/ai-env/gravitas`)
 
-| Subcommand | Invocation Example | Exact Technical Behavior |
+| Subcommand | Checked invocation shape | Side-effect / scope note |
 |---|---|---|
-| **`doctor`** | `./scripts/ai-env/gravitas doctor` | Verifies Python runtime, installed asset mode, optional `agy` binary, canonical `SKILL.md` SHA-256, JSON schemas, rules, and hook scripts; outputs structured JSON. |
-| **`init`** | `./scripts/ai-env/gravitas init --host opencode --profile balanced` | Idempotently scaffolds `--host {opencode,antigravity}` (`--profile {fast,balanced,strict}`, `--root <dir>`) without clobbering existing keys *(not needed in `AzureTasks`, where `bootstrap.sh` manages multi-harness symlinks)*. |
-| **`status`** | `./scripts/ai-env/gravitas status` | Displays active session contract, mode, read count, unresolved failure fingerprints, and acceptance-criterion coverage. |
-| **`decide`** | `./scripts/ai-env/gravitas decide --signals '{"files_changed":3,"fanout":5,"risk":"high","public_api":true}'` | Deterministic **zero-LLM** controller outputting JSON `{planning, context, verification, delegation, reasons}` so trivial tasks skip ceremony while high-fanout tasks escalate. |
-| **`guard`** | `./scripts/ai-env/gravitas guard < tool-envelope.json` | Evaluates a JSON tool call envelope against `.gravitas/opencode-contract.json` and `.gravitas/opencode-reads.jsonl`; emits `{decision: "allow" or "deny", reason, remediation}` (fail-closed). |
-| **`context`** | `./scripts/ai-env/gravitas context --query "UseDailyWorkflow" --profile balanced` | Builds/updates `.gravitas/repo-index.json` (Python AST + TS/JS/Go/Rust regex graph) and emits a token-budgeted JSON context pack (`eco`, `balanced`, or `deep`). |
-| **`validators`** | `(cd new-app && ../scripts/ai-env/gravitas validators)` | Auto-discovers canonical lint, typecheck, and test commands from `package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, `Makefile`, and `.github/workflows/*.yml`. |
-| **`validator`** | `./scripts/ai-env/gravitas validator --validator-id VAL-001` | Runs an exact contract-declared validator argv (`300s` timeout, `1 MB` output cap) and appends an **owned** hash-chained record to `evidence.jsonl` + `.tools/gravitas-anchors/`. |
-| **`repro`** | `./scripts/ai-env/gravitas repro --phase before --cmd "npm --prefix new-app test"` | Records bug-reproduction proof (`--phase before` expecting `FAIL`, `--phase after` expecting `PASS`, or `--unreproducible --reason "..."` marking `UNVERIFIABLE`). |
-| **`resolve-failure`** | `./scripts/ai-env/gravitas resolve-failure --fingerprint <hex> --reason "..." --file <path>` | Appends an anchored `failure_resolution` event to lift an exact-retry ban after root-cause diagnosis, requiring re-read + fresh validator pass. |
-| **`edge-cases`** | `./scripts/ai-env/gravitas edge-cases` | Emits deterministic boundary checklists tailored to modified file domains (strings/Unicode, numbers, collections, async/concurrency, auth/SQL/XSS). |
-| **`verify`** | `(cd new-app && ../scripts/ai-env/gravitas verify)` | Runs discovered project test validators and outputs machine-parseable `VERDICT: PASS` or `VERDICT: FAIL`. |
-| **`summarize`** | `./scripts/ai-env/gravitas summarize` | Outputs structured session recovery/completion JSON (`completed_criteria`, `pending_criteria`, `unresolved_failures`). |
-| **`explain`** | `./scripts/ai-env/gravitas explain` | Translates the latest policy denial or stop-gate block into concrete remediation steps. |
-| **`migrate`** | `./scripts/ai-env/gravitas migrate --contract <path>` | Normalizes legacy v3 contracts (`plan-only` -> `plan`, `review-only` -> `review`, legacy tier fields) to v4 schema. |
-| **`gc`** | `./scripts/ai-env/gravitas gc` | Garbage-collects stale `.gravitas/sessions/*` directories older than retention threshold while preserving active sessions. |
-| **`update`** | `./scripts/ai-env/gravitas update` | Refreshes `gravitas init` assets from installed package data without overwriting user contracts. |
-| **`bench`** | `./scripts/ai-env/gravitas bench doctor` | GravitasBench evaluation CLI (`doctor`, `build-corpus`, `run`, `report`). |
+| `doctor` | `gravitas doctor` | Health probe, but the wrapper still creates/chmods `.tools/gravitas-anchors/`. |
+| `init` | `gravitas init --host {auto,opencode,antigravity} --profile {fast,balanced,strict} --root ROOT` | Writes host scaffolding; do not run at repository root without a separate approval. |
+| `status` | `gravitas status` | Session store diagnostic. |
+| `decide` | `gravitas decide --signals '<JSON>'` | Use actual keys such as `dependent_files`, `shared_module`, `security`, `migration`, `files`, `uncertainty`, `scope_expanded`, and `validator_failure`; do not invent `public_api/fanout/files_changed` keys. |
+| `guard` | `gravitas guard [--envelope '<JSON>'] [--contract PATH]` | Evaluates a normalized host envelope; this host does not mount it automatically. |
+| `context` | `gravitas context --root ROOT --changed FILE... --depth {target,dependency,subsystem}` | Writes `<root>/.gravitas/repo-index.json`; it is not globally read-only. |
+| `validators` | `gravitas validators --root ROOT --depth {targeted,impact,full} [--changed ...]` | Discovers commands/config; discovery may write cache state depending on subcommand. |
+| `validator` | `gravitas validator --session-dir DIR --validator-id VAL-001 [--criterion-id AC-001] -- <command...>` | Executes a subprocess and writes `evidence.jsonl` plus external anchor. |
+| `repro` | `gravitas repro --session-dir DIR --criterion-id AC-001 [--phase {before,after}] -- <command...>` | Executes a command and writes reproduction evidence. |
+| `resolve-failure` | `gravitas resolve-failure --session-dir DIR --fingerprint HEX16 --reason TEXT [--file PATH ...]` | Mutates the session failure ledger after a reason is supplied. |
+| `edge-cases` | `gravitas edge-cases [--seeds '<JSON-array>']` | Generates boundary values; wrapper-level anchor/setup side effects may still exist. |
+| `verify` | `gravitas verify --session-dir DIR [--backfill-anchors]` | Verifies the session ledger; backfill intentionally writes anchors when requested. |
+| `summarize` | `gravitas summarize --session-dir DIR` | Reads a specific session and prints a compact state summary. |
+| `explain` | `gravitas explain --session-dir DIR [--json]` | Reads a specific session and explains state/next action. |
+| `migrate` | `gravitas migrate --root ROOT` | Migrates legacy session contracts; mutating operation. |
+| `gc` | `gravitas gc --older-than-days N [--apply]` | Dry-run unless `--apply`, then deletes stale sessions. |
+| `update` | `gravitas update [--check]` | Reports version/check availability; do not update package state during a product audit. |
+| `bench` | `gravitas bench {doctor,build-corpus,run,report}` | Evaluation harness; live runs may require tools/credentials and generate artifacts. |
 
 #### Workspace Slash Prompts & Commands Wrapping GRAVITAS
 
@@ -211,39 +209,11 @@ All four v4 conditional specialists are installed in `.gravitas-core/copilot-age
 
 ### 4.4 JSON Schemas & The `AzureTasks` Task Contract Template
 
-`.gravitas-core/schemas/` ships all `5` upstream Draft-07 JSON schemas (`contract.json`, `task-contract.schema.json`, `evidence.schema.json`, `episode.schema.json`, `benchmark_output.json`). Once `docs/README.md` phase-gate sign-off authorizes a `W00–W26` work package, copy `.gravitas-core/contract-template.azuretasks.json` into the active session contract:
+`.gravitas-core/schemas/` ships five JSON schema files. Four declare Draft-07; the benchmark schema does not declare a dialect. The current `.gravitas-core/contract-template.azuretasks.json` is **not schema-valid**: it lacks required `task_id` and `required_validators`, and its acceptance criteria use `description` instead of required `statement`. Do not copy it into an active contract until GAP-067 is fixed and the resulting document validates against `contract.json`.
 
-```json
-{
-  "$schema": "./schemas/contract.json",
-  "mode": "implement",
-  "objective": "Describe the approved AzureTasks work item linked to REQ/J/S/E/W/DEC in docs/SSOT.md",
-  "risk_level": "medium",
-  "budget_profile": "balanced",
-  "allowed_write_scope": [
-    "new-app/src/domain/**",
-    "new-app/src/application/**",
-    "new-app/tests/unit/**"
-  ],
-  "acceptance_criteria": [
-    {
-      "id": "AC-001",
-      "description": "Implementation satisfies target REQ/W contract in docs/SSOT.md without breaking hexagonal boundaries"
-    },
-    {
-      "id": "AC-002",
-      "description": "Unit and integration tests cover before-dispatch block, accepted-verified, accepted-unverified, uncertain/reconciliation, and duplicate-submission states where applicable"
-    }
-  ],
-  "validators": [
-    { "id": "VAL-001", "command": ["npm", "--prefix", "new-app", "run", "typecheck"] },
-    { "id": "VAL-002", "command": ["npm", "--prefix", "new-app", "run", "lint"] },
-    { "id": "VAL-003", "command": ["npm", "--prefix", "new-app", "test"] }
-  ]
-}
-```
+A future valid contract must use exact schema fields, a canonical mode enum, an immutable `allowed_write_scope`, criterion `statement` text, and required validators. It must also inherit the SSOT REQ/J/S/E/W/DEC IDs and one exact approval record. The package activation plan—not this guide—will supply the actual file list and command manifest.
 
-During the current **Documentation & Governance Phase**, always set `"mode": "explore"`, `"plan"`, or `"review"` (or limit `"allowed_write_scope"` strictly to authorized `docs/**` paths) so `new-app/` remains completely protected.
+During the current **Documentation & Governance Phase**, use schema-valid `"mode": "plan"`, `"research"`, or `"review"` and list exact authorized paths in `allowed_write_scope`. `explore` is a host agent concept, not a valid Gravitas contract mode in this revision.
 
 ---
 
@@ -277,6 +247,6 @@ Engineering audits of `.tools/gravitas-src/` (`docs/project-review-2026-11-03.md
 1. **Enclosing Validator Self-Staleness Bug (Open Upstream P1)**: In live Antigravity `hooks.json` sessions, `post_tool.py` (`PostToolUse`) can classify the shell invocation `gravitas validator ...` itself as a `mutation`, advancing `last_write_time` *after* `validator_runner.py` appended its owned `PASS` record—immediately marking that `PASS` stale. *(Workaround in `AzureTasks`: invoke `./scripts/ai-env/gravitas validator` / `verify` via the standalone CLI wrapper rather than mounting `gravitas-antigravity` `hooks.json`.)*
 2. **OpenCode SDK Payload & v2 Plugin Mismatch (Open Upstream P1)**: `adapters/opencode/plugin/gravitas.js` inspects `output.args` in `tool.execute.after` (whereas OpenCode SDK `1.18.23` populates `input.args`, causing missed read tracking) and exports a V1 async plugin factory instead of OpenCode `2.x`'s `{ id, setup(ctx) }` registration and `permissions` array schema.
 3. **Delegated Child-Session Handoff Gaps (Open Upstream P1)**: In `child_session.py`, registering a mutating child session with an empty `allowed_write_scope` leaves scope unrestricted, and parent handoff does not yet re-verify the child session's external hash anchor. Always populate explicit `allowed_write_scope` globs in every contract.
-4. **Dual Contract Schema Split**: `.gravitas-core/schemas/contract.json` (`risk_level`, `budget_profile`, strict `AC-\d{3}` / `VAL-\d{3}`) and `task-contract.schema.json` (`risk`, `budget`) coexist upstream; `gravitas_contract.py` normalizes both, and `.gravitas-core/contract-template.azuretasks.json` standardizes `AzureTasks` on the stricter `contract.json` schema.
-5. **No Native Claude Code or VS Code Copilot Hook Shims Upstream**: Upstream Gravitas ships automatic hook shims only for Antigravity and OpenCode. In VS Code Copilot and Claude Code, `AzureTasks` pairs ECC's `28` active Claude lifecycle hooks with Gravitas's instructional skills, specialist agents, and `./scripts/ai-env/gravitas` CLI subcommands.
+4. **Dual Contract Schema Split**: upstream schema/runtime files coexist, but the AzureTasks project template currently does not validate against the stricter `contract.json`. GAP-067 must be fixed before this repository can claim a standardized valid template.
+5. **No Native Claude Code or VS Code Copilot Hook Shims Upstream**: Gravitas ships no automatic hook shim for these hosts. The checked `.claude/settings.json` registers `0` lifecycle hooks, so the available ECC hook scripts are not active. In this revision, Gravitas containment is policy/CLI-assisted rather than machine-enforced; use an explicit contract, command manifest, write allowlist, and human approval until a host adapter is deliberately installed.
 6. **Synthetic-Only `GravitasBench` Corpus**: While `benchmarks/manifest.yaml` registers `48` task IDs across `10` lanes (`62` YAML specs in `eval/tasks/`), `benchmarks/runner/fixtures.py` currently materializes only **`5` synthetic Python exercises** (`src/target.py`), `HARV-001` pins a commit predating its target file, legacy canary scripts hardcode `/Users/uday/...` paths, and **zero** comparative model benchmark gains have been published yet. Treat GRAVITAS for its verified deterministic engineering tooling—not unmeasured benchmark claims.

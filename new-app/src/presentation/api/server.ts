@@ -15,6 +15,7 @@ import { logger } from '../../infrastructure/logging/logger.js';
 import { unsafeRequestOriginGuard } from './request-origin.js';
 import { generalLimiter, strictLimiter, authLimiter, bulkOperationsLimiter } from './rate-limiter.js';
 import { validateEnvironmentSecrets, validateGitIgnore, ensureEnvExample } from './env-validation.js';
+import { isWritePaused } from './env-validation.js';
 import { EntraIdAuthProvider } from '../../infrastructure/auth/entra-id-auth-provider.js';
 import { createAuthRouter } from '../../infrastructure/auth/session-routes.js';
 import { normalizeRole } from '../../infrastructure/auth/rbac.js';
@@ -210,7 +211,7 @@ export class AppServer {
     }
 
     this.app.use(express.json({ limit: '1mb' }));
-    if (this.options.readOnly) {
+    if (this.options.readOnly || isWritePaused()) {
       this.app.use('/api', (req, res, next) => {
         (req as express.Request & { authRole?: string }).authRole = 'viewer';
         const read = ['GET', 'HEAD', 'OPTIONS'].includes(req.method);

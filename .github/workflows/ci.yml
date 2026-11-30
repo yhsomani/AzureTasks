@@ -49,10 +49,8 @@ jobs:
         run: npm run test:coverage
       - name: E2E tier suite
         run: npm run test:e2e
-      - name: Validate browser and staging verification scripts
-        run: |
-          node --check src/presentation/web/public/app.js
-          node --check scripts/staging-readonly-verify.mjs
+      - name: Validate staging verification scripts
+        run: node --check scripts/staging-readonly-verify.mjs
       - name: Read-only Azure schema preflight tests
         run: |
           node --check scripts/verify-azure-schema.mjs
@@ -86,11 +84,15 @@ jobs:
           status=$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:3188/)
           test "$status" = 401
           curl --silent --show-error --fail --user admin:ci-smoke http://127.0.0.1:3188/ > /tmp/azuretasks-index.html
-          curl --silent --show-error --fail --user admin:ci-smoke http://127.0.0.1:3188/app.js > /tmp/azuretasks-app.js
-          curl --silent --show-error --fail --user admin:ci-smoke http://127.0.0.1:3188/styles.css > /tmp/azuretasks-styles.css
           grep -q 'nav-group-label' /tmp/azuretasks-index.html
-          grep -q 'function plannerSelectionSignature' /tmp/azuretasks-app.js
-          grep -q '.nav-backdrop.open' /tmp/azuretasks-styles.css
+          js_path=$(grep -Eo 'src="/assets/[^"]+\.js"' /tmp/azuretasks-index.html | head -n 1 | cut -d'"' -f2)
+          css_path=$(grep -Eo 'href="/assets/[^"]+\.css"' /tmp/azuretasks-index.html | head -n 1 | cut -d'"' -f2)
+          test -n "$js_path"
+          test -n "$css_path"
+          curl --silent --show-error --fail --user admin:ci-smoke "http://127.0.0.1:3188${js_path}" > /tmp/azuretasks-app.js
+          curl --silent --show-error --fail --user admin:ci-smoke "http://127.0.0.1:3188${css_path}" > /tmp/azuretasks-styles.css
+          test -s /tmp/azuretasks-app.js
+          test -s /tmp/azuretasks-styles.css
 
       - name: Install isolated browser test dependencies
         run: npx playwright install --with-deps chromium firefox webkit
@@ -134,8 +136,6 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
-      - name: Validate browser script syntax
-        run: node --check src/presentation/web/public/app.js
       - name: Typecheck test suite
         run: npm run typecheck:tests
       - name: E2E tier suite

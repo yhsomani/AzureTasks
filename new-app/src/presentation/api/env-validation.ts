@@ -6,6 +6,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { execSync } from 'child_process';
+import * as dotenv from 'dotenv';
 import { logger } from '../../infrastructure/logging/logger.js';
 
 /**
@@ -28,6 +29,37 @@ const DUMMY_PATTERNS = [
   /^(https?:\/\/|\/path\/to|\/Users\/|C:\\).*$/,
   /^(false|true|0|1|yes|no)$/i,
 ];
+
+export function isWritePaused(): boolean {
+  return process.env.WRITES_PAUSED?.trim().toLowerCase() === 'true';
+}
+
+export function assertWriteAllowed(operation: string): void {
+  if (isWritePaused()) {
+    throw new Error(`Write operations are paused; ${operation} was not allowed.`);
+  }
+}
+
+export function loadLocalEnvironment(): void {
+  if (process.env.NODE_ENV === 'test') return;
+
+  const explicitWritePause = process.env.WRITES_PAUSED;
+  dotenv.config();
+
+  const configIndex = process.argv.findIndex((argument) => argument === '--config');
+  const configPath = configIndex >= 0 ? process.argv[configIndex + 1] : undefined;
+  if (!configPath) return;
+
+  const adjacentEnv: Record<string, string> = {};
+  dotenv.config({
+    path: path.join(path.dirname(path.resolve(process.cwd(), configPath)), '.env'),
+    processEnv: adjacentEnv,
+    quiet: true,
+  });
+  if (explicitWritePause === undefined && adjacentEnv.WRITES_PAUSED !== undefined) {
+    process.env.WRITES_PAUSED = adjacentEnv.WRITES_PAUSED;
+  }
+}
 
 /**
  * Check if a value looks like a real secret or a placeholder
@@ -56,6 +88,8 @@ function isRealSecret(variableName: string, value: string | undefined): boolean 
  */
 export function validateEnvironmentSecrets(): void {
   const nodeEnv = process.env.NODE_ENV || 'development';
+  if (nodeEnv === 'test') return;
+
   const envPath = path.resolve(process.cwd(), '.env');
 
   // Skip validation in production or if .env doesn't exist
@@ -154,6 +188,8 @@ export function validateGitIgnore(): void {
  * Create .env.example if it doesn't exist or is outdated
  */
 export function ensureEnvExample(): void {
+  if (process.env.NODE_ENV === 'test') return;
+
   const examplePath = path.resolve(process.cwd(), '.env.example');
   const envPath = path.resolve(process.cwd(), '.env');
 

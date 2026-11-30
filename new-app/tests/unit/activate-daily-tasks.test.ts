@@ -24,6 +24,11 @@ describe('ActivateDailyTasksUseCase', () => {
     autoCloseEndTime: '18:45',
     autoActive: true,
     autoActiveTime: '17:30',
+    tenantLifecycleMapping: {
+      activate: { fromStates: ['New'], toState: 'Active' },
+      close: { fromStates: ['Active'], toState: 'Closed', setRemainingWorkToZero: true },
+      create: { toState: 'New' },
+    },
     copyEstimates: true,
     resetActualWork: true,
     maxRetries: 3,
@@ -37,6 +42,7 @@ describe('ActivateDailyTasksUseCase', () => {
         role: 'Dev On-Role',
         enabled: true,
         autoCloseEnabled: true,
+        autoActivateEnabled: true,
       },
       {
         key: 'user2',
@@ -65,6 +71,7 @@ describe('ActivateDailyTasksUseCase', () => {
   it('activates New tasks while preserving descriptions and recorded work fields', async () => {
     const candidateTasks = [{
       id: 2001,
+      rev: 1,
       fields: {
         'System.Id': 2001,
         'System.Title': '3in1_PWA_MyAccount | 15 Oct',
@@ -83,13 +90,16 @@ describe('ActivateDailyTasksUseCase', () => {
       discoverLatestTasksForPeople: vi.fn(),
       getExistingTasksForPerson: vi.fn(),
       findCandidateTasks: vi.fn().mockResolvedValue(candidateTasks),
-      getWorkItem: vi.fn().mockResolvedValue({
-        id: 2001,
-        fields: {
-          'System.State': 'Active',
-          'System.AssignedTo': { displayName: 'Alice Smith', uniqueName: 'alice@example.com' },
-        },
-      }),
+      getWorkItem: vi.fn()
+        .mockResolvedValueOnce(candidateTasks[0])
+        .mockResolvedValue({
+          id: 2001,
+          rev: 2,
+          fields: {
+            'System.State': 'Active',
+            'System.AssignedTo': { displayName: 'Alice Smith', uniqueName: 'alice@example.com' },
+          },
+        }),
       createWorkItemWithReconciliation: vi.fn(),
       copyRelations: vi.fn(),
       patchWorkItem: vi.fn().mockImplementation(async (id, ops) => {
@@ -121,6 +131,7 @@ describe('ActivateDailyTasksUseCase', () => {
   it('records ACTIVATED action metadata in the lifecycle journal', async () => {
     const candidateTasks = [{
       id: 2055,
+      rev: 1,
       fields: {
         'System.Title': '3in1_PWA_MyAccount | 15 Oct',
         'System.AssignedTo': { displayName: 'Alice Smith', uniqueName: 'alice@example.com' },
@@ -132,13 +143,16 @@ describe('ActivateDailyTasksUseCase', () => {
     const repository = {
       findCandidateTasks: vi.fn().mockResolvedValue(candidateTasks),
       patchWorkItem: vi.fn().mockResolvedValue({ id: 2055 }),
-      getWorkItem: vi.fn().mockResolvedValue({
-        id: 2055,
-        fields: {
-          'System.State': 'Active',
-          'System.AssignedTo': { displayName: 'Alice Smith', uniqueName: 'alice@example.com' },
-        },
-      }),
+      getWorkItem: vi.fn()
+        .mockResolvedValueOnce(candidateTasks[0])
+        .mockResolvedValue({
+          id: 2055,
+          rev: 2,
+          fields: {
+            'System.State': 'Active',
+            'System.AssignedTo': { displayName: 'Alice Smith', uniqueName: 'alice@example.com' },
+          },
+        }),
     } as unknown as WorkItemRepository;
 
     const result = await new ActivateDailyTasksUseCase(
@@ -236,6 +250,7 @@ describe('ActivateDailyTasksUseCase', () => {
   it('reports tenant rule failure without fabricating actual dates or replaying writes', async () => {
     const candidateTasks = [{
       id: 2004,
+      rev: 1,
       fields: {
         'System.Id': 2004,
         'System.Title': '3in1_PWA_MyAccount | 15 Oct',
@@ -253,13 +268,7 @@ describe('ActivateDailyTasksUseCase', () => {
       discoverLatestTasksForPeople: vi.fn(),
       getExistingTasksForPerson: vi.fn(),
       findCandidateTasks: vi.fn().mockResolvedValue(candidateTasks),
-      getWorkItem: vi.fn().mockResolvedValue({
-        id: 2004,
-        fields: {
-          'System.State': 'Active',
-          'System.AssignedTo': { displayName: 'Alice Smith', uniqueName: 'alice@example.com' },
-        },
-      }),
+      getWorkItem: vi.fn().mockResolvedValue(candidateTasks[0]),
       createWorkItemWithReconciliation: vi.fn(),
       copyRelations: vi.fn(),
       patchWorkItem: vi.fn().mockImplementation(async (id, ops) => {
@@ -279,6 +288,81 @@ describe('ActivateDailyTasksUseCase', () => {
     expect(patchCalls).toHaveLength(1);
     expect(patchCalls[0].ops.some((op: any) => op.path.includes('ActualStart'))).toBe(false);
     expect(result.results[0].error).toContain('TF401320');
+  });
+
+  it('does not treat closure consent as activation consent', async () => {
+    const config = {
+      ...baseConfig,
+      people: [{
+        ...baseConfig.people[0],
+        autoActivateEnabled: false,
+        autoCloseEnabled: true,
+      }],
+    };
+    const repository = {
+      findCandidateTasks: vi.fn().mockResolvedValue([{
+        id: 6001,
+        rev: 3,
+        fields: {
+          'System.Title': '3in1_PWA_MyAccount | 15 Oct',
+          'System.AssignedTo': 'alice@example.com',
+          'System.State': 'New',
+          'Custom.PlannedStartDate': '2026-10-15T04:00:00Z',
+        },
+      }]),
+      patchWorkItem: vi.fn(),
+    } as unknown as WorkItemRepository;
+
+    const output = await new ActivateDailyTasksUseCase(
+      config, repository, mockDatePlanning, mockGitHubClient
+    ).execute({ asOf: '2026-10-15' });
+
+    expect(output.totalFound).toBe(0);
+    expect(repository.patchWorkItem).not.toHaveBeenCalled();
+  });
+
+  it('blocks dispatch when the planned revision changed before activation', async () => {
+    const candidate = {
+      id: 6002,
+      rev: 4,
+      fields: {
+        'System.Title': '3in1_PWA_MyAccount | 15 Oct',
+        'System.AssignedTo': 'alice@example.com',
+        'System.State': 'New',
+        'Custom.PlannedStartDate': '2026-10-15T04:00:00Z',
+      },
+    };
+    const repository = {
+      findCandidateTasks: vi.fn().mockResolvedValue([candidate]),
+      getWorkItem: vi.fn().mockResolvedValue({
+        ...candidate,
+        rev: 5,
+        fields: { ...candidate.fields },
+      }),
+      patchWorkItem: vi.fn(),
+    } as unknown as WorkItemRepository;
+
+    const output = await new ActivateDailyTasksUseCase(
+      baseConfig, repository, mockDatePlanning, mockGitHubClient
+    ).execute({ asOf: '2026-10-15', personKeys: ['user1'] });
+
+    expect(output.totalActivated).toBe(0);
+    expect(output.results[0].status).toBe('failed');
+    expect(output.results[0].error).toContain('revision');
+    expect(repository.patchWorkItem).not.toHaveBeenCalled();
+  });
+
+  it('blocks activation when tenant transition mappings are missing', async () => {
+    const repository = {
+      findCandidateTasks: vi.fn(),
+      patchWorkItem: vi.fn(),
+    } as unknown as WorkItemRepository;
+    const config = { ...baseConfig, tenantLifecycleMapping: undefined };
+
+    await expect(new ActivateDailyTasksUseCase(
+      config, repository, mockDatePlanning, mockGitHubClient
+    ).execute({ asOf: '2026-10-15', dryRun: true })).rejects.toThrow('tenant lifecycle mapping');
+    expect(repository.findCandidateTasks).not.toHaveBeenCalled();
   });
 
   it('rejects matching display names when the authoritative account belongs to another person', async () => {
@@ -302,6 +386,7 @@ describe('ActivateDailyTasksUseCase', () => {
   it('matches and activates candidate task strictly as per its Planned Start Date', async () => {
     const candidateTasks = [{
       id: 3001,
+      rev: 1,
       fields: {
         'System.Id': 3001,
         'System.Title': '3in1_PWA_MyAccount | Standup & Planning',
@@ -319,13 +404,16 @@ describe('ActivateDailyTasksUseCase', () => {
       discoverLatestTasksForPeople: vi.fn(),
       getExistingTasksForPerson: vi.fn(),
       findCandidateTasks: vi.fn().mockResolvedValue(candidateTasks),
-      getWorkItem: vi.fn().mockResolvedValue({
-        id: 3001,
-        fields: {
-          'System.State': 'Active',
-          'System.AssignedTo': { displayName: 'Alice Smith', uniqueName: 'alice@example.com' },
-        },
-      }),
+      getWorkItem: vi.fn()
+        .mockResolvedValueOnce(candidateTasks[0])
+        .mockResolvedValue({
+          id: 3001,
+          rev: 2,
+          fields: {
+            'System.State': 'Active',
+            'System.AssignedTo': { displayName: 'Alice Smith', uniqueName: 'alice@example.com' },
+          },
+        }),
       createWorkItemWithReconciliation: vi.fn(),
       copyRelations: vi.fn(),
       patchWorkItem: vi.fn().mockImplementation(async (id, ops) => {

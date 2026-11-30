@@ -426,6 +426,11 @@ describe('Empirical Challenger 2: EOD Custom Field Casing Resilience (close-dail
     maxRetries: 3,
     initialRetryDelayMs: 100,
     githubUserSuffix: '_bflghec',
+    tenantLifecycleMapping: {
+      create: { toState: 'New' },
+      activate: { fromStates: ['New'], toState: 'Active' },
+      close: { fromStates: ['Active'], toState: 'Closed', setRemainingWorkToZero: true },
+    },
     people: [
       {
         key: 'user1',
@@ -433,6 +438,7 @@ describe('Empirical Challenger 2: EOD Custom Field Casing Resilience (close-dail
         assignedTo: 'alice@example.com',
         role: 'Dev On-Role',
         enabled: true,
+        autoCloseEnabled: true,
       },
     ],
   };
@@ -453,6 +459,7 @@ describe('Empirical Challenger 2: EOD Custom Field Casing Resilience (close-dail
   it('detects PascalCase tenant from Custom.ActualEndDate and applies PascalCase ops', async () => {
     const candidateTasks = [{
       id: 2001,
+      rev: 1,
       fields: {
         'System.Id': 2001,
         'System.Title': '3in1_PWA_MyAccount | 15 Oct',
@@ -473,8 +480,9 @@ describe('Empirical Challenger 2: EOD Custom Field Casing Resilience (close-dail
       findCandidateTasks: vi.fn().mockResolvedValue(candidateTasks),
       getWorkItem: vi.fn().mockResolvedValue({
         id: 2001,
+        rev: 1,
         fields: {
-          'System.State': 'Closed',
+          'System.State': 'Active',
           'System.AssignedTo': { displayName: 'Alice Smith', uniqueName: 'alice@example.com' },
         },
       }),
@@ -501,6 +509,7 @@ describe('Empirical Challenger 2: EOD Custom Field Casing Resilience (close-dail
   it('detects PascalCase tenant from generic custom date field (Custom.TargetDate)', async () => {
     const candidateTasks = [{
       id: 2002,
+      rev: 1,
       fields: {
         'System.Id': 2002,
         'System.Title': '3in1_PWA_MyAccount | 15 Oct',
@@ -521,8 +530,9 @@ describe('Empirical Challenger 2: EOD Custom Field Casing Resilience (close-dail
       findCandidateTasks: vi.fn().mockResolvedValue(candidateTasks),
       getWorkItem: vi.fn().mockResolvedValue({
         id: 2002,
+        rev: 1,
         fields: {
-          'System.State': 'Closed',
+          'System.State': 'Active',
           'System.AssignedTo': { displayName: 'Alice Smith', uniqueName: 'alice@example.com' },
         },
       }),
@@ -549,6 +559,7 @@ describe('Empirical Challenger 2: EOD Custom Field Casing Resilience (close-dail
   it('swaps PascalCase to lowercase during fallback when server only accepts lowercase', async () => {
     const candidateTasks = [{
       id: 2003,
+      rev: 1,
       fields: {
         'System.Id': 2003,
         'System.Title': '3in1_PWA_MyAccount | 15 Oct',
@@ -568,8 +579,9 @@ describe('Empirical Challenger 2: EOD Custom Field Casing Resilience (close-dail
       findCandidateTasks: vi.fn().mockResolvedValue(candidateTasks),
       getWorkItem: vi.fn().mockResolvedValue({
         id: 2003,
+        rev: 1,
         fields: {
-          'System.State': 'Closed',
+          'System.State': 'Active',
           'System.AssignedTo': { displayName: 'Alice Smith', uniqueName: 'alice@example.com' },
         },
       }),
@@ -602,6 +614,7 @@ describe('Empirical Challenger 2: EOD Custom Field Casing Resilience (close-dail
   it('marks task as failed when BOTH recovery attempts fail with rule errors', async () => {
     const candidateTasks = [{
       id: 2004,
+      rev: 1,
       fields: {
         'System.Id': 2004,
         'System.Title': '3in1_PWA_MyAccount | 15 Oct',
@@ -619,7 +632,7 @@ describe('Empirical Challenger 2: EOD Custom Field Casing Resilience (close-dail
       discoverLatestTasksForPeople: vi.fn(),
       getExistingTasksForPerson: vi.fn(),
       findCandidateTasks: vi.fn().mockResolvedValue(candidateTasks),
-      getWorkItem: vi.fn(),
+      getWorkItem: vi.fn().mockResolvedValue(candidateTasks[0]),
       createWorkItemWithReconciliation: vi.fn(),
       copyRelations: vi.fn(),
       patchWorkItem: vi.fn().mockImplementation(async (id, ops) => {
@@ -641,6 +654,7 @@ describe('Empirical Challenger 2: EOD Custom Field Casing Resilience (close-dail
   it('does NOT trigger rule recovery on unrelated non-rule errors (e.g. TF26071 concurrent modification)', async () => {
     const candidateTasks = [{
       id: 2005,
+      rev: 1,
       fields: {
         'System.Id': 2005,
         'System.Title': '3in1_PWA_MyAccount | 15 Oct',
@@ -658,7 +672,7 @@ describe('Empirical Challenger 2: EOD Custom Field Casing Resilience (close-dail
       discoverLatestTasksForPeople: vi.fn(),
       getExistingTasksForPerson: vi.fn(),
       findCandidateTasks: vi.fn().mockResolvedValue(candidateTasks),
-      getWorkItem: vi.fn(),
+      getWorkItem: vi.fn().mockResolvedValue(candidateTasks[0]),
       createWorkItemWithReconciliation: vi.fn(),
       copyRelations: vi.fn(),
       patchWorkItem: vi.fn().mockImplementation(async (id, ops) => {
@@ -678,6 +692,7 @@ describe('Empirical Challenger 2: EOD Custom Field Casing Resilience (close-dail
   it('preserves existing System.Description and does not overwrite with PR deliverables', async () => {
     const candidateTasks = [{
       id: 2006,
+      rev: 1,
       fields: {
         'System.Id': 2006,
         'System.Title': '3in1_PWA_MyAccount | 15 Oct',
@@ -698,8 +713,9 @@ describe('Empirical Challenger 2: EOD Custom Field Casing Resilience (close-dail
       findCandidateTasks: vi.fn().mockResolvedValue(candidateTasks),
       getWorkItem: vi.fn().mockResolvedValue({
         id: 2006,
+        rev: 1,
         fields: {
-          'System.State': 'Closed',
+          'System.State': 'Active',
           'System.AssignedTo': { displayName: 'Alice Smith', uniqueName: 'alice@example.com' },
         },
       }),

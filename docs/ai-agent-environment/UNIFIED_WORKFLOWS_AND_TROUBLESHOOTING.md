@@ -6,7 +6,7 @@
 | Reviewed | 2026-11-29 |
 | Authority | **Non-normative developer-environment reference.** [`docs/SSOT.md`](../SSOT.md) governs target product behavior and [`docs/README.md`](../README.md) governs the implementation phase boundary. |
 | Pinned 3-repo stack | **Everything Claude Code (ECC)** `v2.2.3` (`4adeee6732a1`, MIT) + **Google Elephant Goldfish Model (EGM)** `v0.1.1` (`46933754e63c`, Apache-2.0) + **Gravitas** `v4.0.0` (`e0d22cd4f763`, MIT — Research Preview) |
-| Installed footprint | `265` unique skills (`255` ECC + `8` EGM + `2` Gravitas, `0` duplicates; `73` ECC + `4` Gravitas secondary skills excluded), `85` Copilot agents (`72` ECC + `9` EGM + `4` Gravitas), `20` Copilot slash prompts, `86` Claude agents (`72` ECC + `10` EGM + `4` Gravitas), `112` Claude commands (`99` ECC + `8` EGM + `5` Gravitas), `5` EGM standards, `5` Gravitas schemas, `28` Claude hook entries (`8` events), `1` local stdio MCP (`ecc-memory`) |
+| Audited footprint | `265` skills, `85` Copilot agents, `20` prompts, `86` Claude agents, `112` commands, `121` Copilot rules, `5` EGM standards, `5` Gravitas Draft-07 schemas, `1` MCP configuration, and `28` backed-up but **`0` active** Claude hook entries; see [PROJECT_GAP_REGISTER.md](../PROJECT_GAP_REGISTER.md) GAP-065–072 |
 
 This handbook provides **16 concrete end-to-end engineering scenarios** unifying **Google EGM** (persistent-context *Elephant* authoring + zero-history *Goldfish* subagent verification + spec-to-code drift detection), **Gravitas** (zero-LLM ceremony sizing, dependency-ranked context packs, bounded task contracts, Read-Before-Write grounding, reproduction-first bugfixing, exact-retry circuit breaking, and SHA-256 hash-anchored validator ledgers), and **ECC** (blueprint planning, hexagonal TDD, multi-agent review, 6-phase quality gates, AgentShield/IOC security scanning, and local memory vault) tailored specifically to **`yhsomani/AzureTasks` (3in1 Task Studio)**, followed by the **Phase 9 Maintenance, Updates & Troubleshooting Runbook**.
 
@@ -85,10 +85,10 @@ This handbook provides **16 concrete end-to-end engineering scenarios** unifying
      *(Guardrail: `egm-draft` is design-only, asks strictly one question per turn, and never creates code in `new-app/src/`.)*
   3. **Zero-LLM Ceremony Sizing & Contract Scaffolding**:
      ```bash
-     ./scripts/ai-env/gravitas decide --signals '{"dependent_files": true, "files": 5, "high_stakes": true}'
+     ./scripts/ai-env/gravitas decide --signals '{"dependent_files":true,"files":5,"security":true}'
      ```
-     - **VS Code Copilot**: `/gravitas-contract` (reads `.gravitas-core/contract-template.azuretasks.json` in `mode: "plan"`).
-     - **Claude Code**: `/gravitas-decide '{"dependent_files": true, "files": 5, "high_stakes": true}'` (or `/project-init` / `/orch-build-mvp` for brand-new standalone repos).
+     - **VS Code Copilot**: `/gravitas-contract` must create a schema-valid contract directly; the checked AzureTasks template is invalid (GAP-067).
+     - **Claude Code**: `/gravitas-decide '{"dependent_files":true,"files":5,"security":true}'` (or `/project-init` / `/orch-build-mvp` for brand-new standalone repos).
   4. **Dependency-Ordered Blueprint**:
      - **Copilot / Claude**: `/plan Read .github/skills/blueprint/SKILL.md and generate docs/egm-artifacts/dec-002-blueprint.md.`
 
@@ -164,13 +164,9 @@ This handbook provides **16 concrete end-to-end engineering scenarios** unifying
      ```
      Follow with `/egm-resolve` to close each stage finding one by one.
   3. **Compile Bounded Gravitas Task Contract (`/gravitas-contract`)**:
-     ```bash
-     mkdir -p .gravitas/sessions/w-planner-confirm
-     cp .gravitas-core/contract-template.azuretasks.json .gravitas/sessions/w-planner-confirm/contract.json
-     ./scripts/ai-env/gravitas decide --signals '{"dependent_files": true, "files": 4, "high_stakes": true}'
-     ```
-     - **VS Code Copilot**: `/gravitas-contract Populate .gravitas/sessions/w-planner-confirm/contract.json from docs/egm-artifacts/w-planner-confirm-spec.md.`
-     - **Claude Code**: `/gravitas-decide '{"dependent_files": true, "files": 4, "high_stakes": true}'` and customize `.gravitas/sessions/w-planner-confirm/contract.json`.
+    - After approval, create `.gravitas/sessions/<id>/contract.json` directly against the canonical schema. The checked template is invalid and must not be copied.
+    - Include exact write scope, criterion `statement` fields, `required_validators`, and a recorded approval.
+    - Run `gravitas decide` only with the approved scope and validate the resulting contract before execution.
   4. **Step-by-Step Execution Plan & Canvas (`/plan` + `ecc-plan-canvas`)**:
      ```text
      /plan Generate docs/egm-artifacts/w-planner-confirm-plan.md ordered domain -> application -> infrastructure -> presentation -> tests.
@@ -201,9 +197,13 @@ This handbook provides **16 concrete end-to-end engineering scenarios** unifying
   3. **Record Owned Hash-Chained Validator Evidence & Verify (`/gravitas-verify`)**:
      ```bash
      SESSION=".gravitas/sessions/w-planner-confirm"
+     # HARD PREREQUISITE: a separate schema validator and approval record passed for this exact session.
+     # This fail-fast file check is not the validation itself.
+     [ -f "$SESSION/contract.json" ] || exit 1
+     # Run only commands admitted by the contract/command manifest.
      ./scripts/ai-env/gravitas validator --session-dir "$SESSION" --validator-id VAL-001 --criterion-id AC-001 -- npm --prefix new-app run typecheck
      ./scripts/ai-env/gravitas validator --session-dir "$SESSION" --validator-id VAL-002 --criterion-id AC-001 -- npm --prefix new-app run lint
-     ./scripts/ai-env/gravitas validator --session-dir "$SESSION" --validator-id VAL-003 --criterion-id AC-002 -- npm --prefix new-app test
+     # Do not add package-wide npm test until GAP-058–060 are fixed; use fixture-safe focused tests.
      ./scripts/ai-env/gravitas verify --session-dir "$SESSION"
      ```
      *(In Copilot & Claude: invoke `/gravitas-verify` followed by `/quality-gate`.)*
@@ -214,21 +214,22 @@ This handbook provides **16 concrete end-to-end engineering scenarios** unifying
 **Pipeline**: `gravitas repro --phase before` $\rightarrow$ `/egm-lite` + `orch-fix-defect` + `/build-fix` $\rightarrow$ `gravitas repro --phase after`
 
 - **Goal**: Enforce Gravitas's **reproduction-first invariant** (prove the bug fails *before* editing and passes *after* editing, or record an explicit `UNVERIFIABLE` reason) combined with EGM blast-radius bounds and ECC minimal-diff repair.
-- **Phase-gate status**: Reproduction diagnosis is read-only unless adding/editing tests or `new-app/src/` (which requires phase-gate sign-off).
+- **Phase-gate status**: Diagnosis may read source, but `gravitas repro` executes a command and writes session ledger evidence. It is not a read-only/no-effect claim; adding tests or editing `new-app/src/` also requires explicit phase approval.
 - **Capabilities loaded**:
   - **Skills**: `.gravitas-core/skills/gravitas/SKILL.md`, `.egm/skills/egm-lite/SKILL.md`, `.github/skills/orch-fix-defect/SKILL.md`, `.github/skills/error-handling/SKILL.md`
   - **Agents**: `gravitas-investigator`, `build-error-resolver`, `react-build-resolver`, `tdd-guide`
 - **Executable Workflow**:
   1. **Record Pre-Fix Failing Reproduction (`gravitas repro --phase before`)**:
      ```bash
-     mkdir -p .gravitas/sessions/bugfix-001
+     # HARD PREREQUISITE: a human-approved, separately schema-validated
+     # contract.json already exists for this exact session/command. Existence alone is not approval.
+     [ -f .gravitas/sessions/bugfix-001/contract.json ] || exit 1
      ./scripts/ai-env/gravitas repro \
        --session-dir .gravitas/sessions/bugfix-001 \
        --criterion-id AC-001 \
        --reproducer-id REP-001 \
        --phase before \
-       --cwd new-app \
-       -- npm test -- tests/integration/immutable-plan.test.ts
+       -- npm --prefix new-app test -- tests/integration/immutable-plan.test.ts
      ```
      *(If a bug depends on an external tenant environment that cannot be reproduced locally, record honesty explicitly rather than rationalizing: `./scripts/ai-env/gravitas repro --session-dir .gravitas/sessions/bugfix-001 --criterion-id AC-001 --unreproducible --reason "Requires authorized live Azure tenant"`.)*
   2. **Scope Entry Points & Apply Surgical Fix (`/egm-lite` + `orch-fix-defect` + `/build-fix`)**:
@@ -241,8 +242,7 @@ This handbook provides **16 concrete end-to-end engineering scenarios** unifying
        --criterion-id AC-001 \
        --reproducer-id REP-001 \
        --phase after \
-       --cwd new-app \
-       -- npm test -- tests/integration/immutable-plan.test.ts
+       -- npm --prefix new-app test -- tests/integration/immutable-plan.test.ts
      ./scripts/ai-env/gravitas verify --session-dir .gravitas/sessions/bugfix-001
      ```
 
@@ -268,16 +268,16 @@ This handbook provides **16 concrete end-to-end engineering scenarios** unifying
   2. **Anti-Loop Exact-Retry Circuit Breaker (`gravitas explain` + `gravitas resolve-failure`)**:
      - Under Gravitas's 4th invariant (**Never exact-retry a failure**), repeating an identical failed command/edit fingerprint (`16`-hex SHA-256 in `failures.jsonl`) is forbidden until root cause is recorded:
      ```bash
-     # Inspect current session state, failures, and required next actions:
-     ./scripts/ai-env/gravitas explain
+     # Inspect the explicitly approved session state, failures, and next actions:
+     ./scripts/ai-env/gravitas explain --session-dir .gravitas/sessions/debug-001
 
-     # Record root-cause diagnosis to lift a failure fingerprint ban and require re-read + fresh validator PASS:
+     # Record root-cause diagnosis for an actual 16-hex fingerprint (example value only).
+     FINGERPRINT="0123456789abcdef"
      ./scripts/ai-env/gravitas resolve-failure \
        --session-dir .gravitas/sessions/debug-001 \
-       --fingerprint <16-hex-fingerprint> \
+       --fingerprint "$FINGERPRINT" \
        --reason "tsx watch does not bundle Vite static assets; must run npm run build before Playwright" \
-       --file new-app/playwright.config.ts \
-       --criterion-id AC-001
+       --file new-app/playwright.config.ts
      ```
   3. **Agent / Hook / Session Loop Introspection (`agent-introspection-debugging`)**:
      - If an agent session itself stalls on tool calls or hooks, load `.github/skills/agent-introspection-debugging/SKILL.md` and run `./scripts/ai-env/ecc loop-status`.
@@ -303,10 +303,13 @@ This handbook provides **16 concrete end-to-end engineering scenarios** unifying
      - **Claude Code**: `/orch-refine-code` followed by `/refactor-clean`.
   3. **Post-Edit Owned Validator Proof**:
      ```bash
-     mkdir -p .gravitas/sessions/refactor-001
+     # HARD PREREQUISITE: a separately validated and human-approved contract exists;
+     # this existence check is only a fail-fast guard, not schema/approval proof.
+     [ -f .gravitas/sessions/refactor-001/contract.json ] || exit 1
      ./scripts/ai-env/gravitas validator --session-dir .gravitas/sessions/refactor-001 --validator-id VAL-001 -- npm --prefix new-app run typecheck
      ./scripts/ai-env/gravitas validator --session-dir .gravitas/sessions/refactor-001 --validator-id VAL-002 -- npm --prefix new-app run lint
-     ./scripts/ai-env/gravitas validator --session-dir .gravitas/sessions/refactor-001 --validator-id VAL-003 -- npm --prefix new-app test
+     # Add VAL-003 only after classifying it as a fixture-safe focused test command;
+     # the package-wide default `npm test` is blocked by GAP-058.
      ./scripts/ai-env/gravitas verify --session-dir .gravitas/sessions/refactor-001
      ```
 
@@ -316,7 +319,7 @@ This handbook provides **16 concrete end-to-end engineering scenarios** unifying
 **Pipeline**: `/orch-review` & `/code-review` $\rightarrow$ `/review-pr` / `santa-method` $\rightarrow$ `gravitas-verifier` (`/gravitas-verify`) $\rightarrow$ EGM Phase 4 Isolated Goldfish Diff Review
 
 - **Goal**: Conduct rigorous, multi-perspective PR verification combining specialist static analysis, dual-independent convergence, skeptic evidence falsification, and zero-history spec compliance.
-- **Phase-gate status**: 100% read-only; safe at all times.
+- **Phase-gate status**: static review is read-only, but `/gravitas-verify` or validator-backed review may execute tests and write session evidence. Classify commands separately; do not describe the complete workflow as universally read-only.
 - **Capabilities loaded**:
   - **Skills**: `.github/skills/santa-method/SKILL.md`, `.github/skills/conventional-commit-review/SKILL.md`, `.gravitas-core/skills/gravitas/references/verification.md`, `.egm/skills/egm-review/SKILL.md`
   - **Agents**: `code-reviewer`, `typescript-reviewer`, `react-reviewer`, `silent-failure-hunter`, `a11y-architect`, `commit-reviewer`, `gravitas-verifier`, EGM Goldfish (`egm-implementation-readiness`, `egm-codebase-details`, `egm-design`)
@@ -350,15 +353,11 @@ This handbook provides **16 concrete end-to-end engineering scenarios** unifying
      ```text
      /tdd Invoke @gravitas-test-adversary and @tdd-guide using the gravitas edge-cases output. Write tests covering before-dispatch block, accepted-verified, accepted-unverified, uncertain/reconciliation, and duplicate-submission states.
      ```
-  3. **Execute All `new-app/` Verification Suites & Coverage (`/test-coverage`)**:
-     ```bash
-     npm --prefix new-app test
-     npm --prefix new-app run test:coverage
-     npm --prefix new-app run test:adversarial
-     npm --prefix new-app run test:e2e
-     # Playwright starts compiled dist/index.js via npm start — build first:
-     npm --prefix new-app run build && npm --prefix new-app run test:playwright
-     ```
+  3. **Execute only isolated approved verification suites**:
+     - Do not run the default `npm test`, coverage, E2E, adversarial, or Playwright suites against repository state until GAP-058–061 are fixed.
+     - Start with statically classified typecheck/lint and fixture-only standalone suites under an approved command manifest.
+     - For browser/coverage work, create a disposable CWD/DB, synthetic config, provider mocks, scheduler-off and writes-paused settings, exact report cleanup, and a served-artifact hash check.
+     - Record each command's observed output and any blocked gate; an omitted command is not a PASS.
 
 ---
 
@@ -373,7 +372,7 @@ This handbook provides **16 concrete end-to-end engineering scenarios** unifying
 - **Executable Workflow**:
   1. **Size Ceremony & Capture Pre-Change Baseline**:
      ```bash
-     ./scripts/ai-env/gravitas decide --signals '{"dependent_files": true, "files": 2, "high_stakes": false}'
+     ./scripts/ai-env/gravitas decide --signals '{"dependent_files":true,"files":2}'
      # Run existing synthetic ReadCoordinator benchmark from new-app/ (offline; not a live Azure claim):
      (cd new-app && node scripts/benchmark-read-coordination.mjs)
      ```
@@ -382,9 +381,9 @@ This handbook provides **16 concrete end-to-end engineering scenarios** unifying
      Load .github/skills/benchmark-optimization-loop/SKILL.md, .github/skills/react-performance/SKILL.md, and .github/skills/latency-critical-systems/SKILL.md with @performance-optimizer. Propose measurable optimizations, re-run benchmarks after each change, and revert any change that fails to improve p95/throughput or breaks Vitest.
      ```
   3. **Verify Non-Regression**:
-     ```bash
-     npm --prefix new-app run typecheck && npm --prefix new-app test
-     ```
+     - Run typecheck only after command approval.
+     - Add focused tests from synthetic fixtures; the default `npm test` remains blocked by GAP-058 until private-state isolation is fixed.
+     - Compare the benchmark result and exact changed-path regression scope before claiming improvement.
 
 ---
 
@@ -392,7 +391,7 @@ This handbook provides **16 concrete end-to-end engineering scenarios** unifying
 **Pipeline**: `/gravitas-highstakes` $\rightarrow$ `/security-review` (`/security-scan`) + `web-perimeter-owasp-2025-audit` $\rightarrow$ `./scripts/ai-env/agentshield scan` $\rightarrow$ `./scripts/ai-env/ecc security-ioc-scan`
 
 - **Goal**: Enforce high-stakes blast-radius review on auth/credential/DB/deployment surfaces, audit `new-app/` against OWASP 2025, and scan AI-agent configs and dependencies for prompt-injection traps and supply-chain IOCs.
-- **Phase-gate & secret rule**: 100% read-only audit; **never** read or echo `new-app/.env`, `*.db*`, `people.json`, or `.task-journal*.json`.
+- **Phase-gate & secret rule**: static source review is read-only and must never read or echo secret/data values. CLI dependency/scanner commands are separate, may use network or bootstrap tooling, and require a side-effect classification/approval manifest.
 - **Capabilities loaded**:
   - **Skills**: `.gravitas-core/skills/gravitas-highstakes/SKILL.md`, `.github/skills/security-review/SKILL.md`, `.github/skills/web-perimeter-owasp-2025-audit/SKILL.md`, `.github/skills/agent-security-hardening/SKILL.md`, `.github/skills/gateguard/SKILL.md`
   - **Agents**: `security-reviewer`, `gravitas-impact-auditor`
@@ -407,12 +406,9 @@ This handbook provides **16 concrete end-to-end engineering scenarios** unifying
      /security-review Load .github/skills/web-perimeter-owasp-2025-audit/SKILL.md with @security-reviewer. Check auth token handling, CSRF/origin enforcement, WIQL/SQL parameterization, and SSRF bounds without reading new-app/.env.
      ```
   3. **AI-Agent Config, Supply-Chain IOC & Dependency Scans**:
-     ```bash
-     ./scripts/ai-env/agentshield scan --path .claude
-     ./scripts/ai-env/agentshield scan
-     ./scripts/ai-env/ecc security-ioc-scan
-     npm --prefix new-app audit --audit-level=high
-     ```
+     - These are candidate commands, not part of static read-only review.
+     - Approve package/network/bootstrap effects separately. `npm audit` requires registry network; AgentShield/ECC wrappers may auto-bootstrap if runtimes are absent.
+     - Run only the subset admitted by the command manifest and capture exact output/revision evidence.
 
 ---
 
@@ -434,9 +430,8 @@ This handbook provides **16 concrete end-to-end engineering scenarios** unifying
      - **VS Code Copilot**: `Load .github/skills/living-docs-governance/SKILL.md with @doc-updater and apply verified factual updates.`
      - **Claude Code**: `/update-docs` (and `/update-codemaps` if module maps changed).
   4. **Validate Links & Protected Boundaries**:
-     ```bash
-     node scripts/ai-env/verify-integration.mjs
-     ```
+     - Use a read-only link/config checker first.
+     - Run `verify-integration.mjs` only in a disposable copy after command-manifest approval because it writes/removes session state and can delete `new-app/.gravitas`.
 
 ---
 
@@ -464,7 +459,7 @@ This handbook provides **16 concrete end-to-end engineering scenarios** unifying
      git --no-pager status --short
      git --no-pager diff --staged
      ```
-     - **Copilot / Claude**: `Invoke @commit-reviewer with .github/skills/conventional-commit-review/SKILL.md on git diff --staged.` (Format: `<type>(<scope>): <why-focused summary>` under 72 chars; never pass `--no-verify`—`block-no-verify.js` blocks it).
+     - **Copilot / Claude**: Invoke `@commit-reviewer` on the staged diff. Never pass `--no-verify`; `block-no-verify.js` contains the intended guard, but the current Claude hook set is not registered, so this remains a policy/manual check rather than active interception.
      - **Claude PR Workflow**: `/pr`
 
 ---
@@ -481,17 +476,19 @@ This handbook provides **16 concrete end-to-end engineering scenarios** unifying
      - Confirm all `DEC-001..DEC-014` blockers and Product/Architecture/Security/Operations/QA approvals in [`docs/VALIDATION_AND_READINESS.md`](../VALIDATION_AND_READINESS.md) are signed and dated, then run `/gravitas-highstakes` to document backup (`npm --prefix new-app run state:backup`) and rollback steps.
   2. **Discover Release-Tier Validators & Record Owned Evidence (`gravitas validators --release` + `gravitas verify`)**:
      ```bash
-     ./scripts/ai-env/gravitas validators --root new-app --depth full --release
+     ./scripts/ai-env/gravitas validators --root new-app --depth full
      SESSION=".gravitas/sessions/release-rc1"
-     mkdir -p "$SESSION"
+     # HARD PREREQUISITE: a separate schema validator and approval record passed.
+     # This guard only checks existence and cannot replace that proof.
+     [ -f "$SESSION/contract.json" ] || exit 1
+     # First run only statically classified commands with installed dependencies.
      ./scripts/ai-env/gravitas validator --session-dir "$SESSION" --validator-id VAL-001 -- npm --prefix new-app run typecheck
      ./scripts/ai-env/gravitas validator --session-dir "$SESSION" --validator-id VAL-002 -- npm --prefix new-app run typecheck:tests
      ./scripts/ai-env/gravitas validator --session-dir "$SESSION" --validator-id VAL-003 -- npm --prefix new-app run lint
-     ./scripts/ai-env/gravitas validator --session-dir "$SESSION" --validator-id VAL-004 -- npm --prefix new-app run test:coverage
-     ./scripts/ai-env/gravitas validator --session-dir "$SESSION" --validator-id VAL-005 -- npm --prefix new-app run test:adversarial
-     ./scripts/ai-env/gravitas validator --session-dir "$SESSION" --validator-id VAL-006 -- npm --prefix new-app run test:e2e
-     ./scripts/ai-env/gravitas validator --session-dir "$SESSION" --validator-id VAL-007 -- npm --prefix new-app run build
-     ./scripts/ai-env/gravitas validator --session-dir "$SESSION" --validator-id VAL-008 -- npm --prefix new-app run test:playwright
+     # STOP: before coverage, unit/E2E, adversarial, build, or Playwright commands,
+     # satisfy GAP-058–061: synthetic private-state fixtures, disposable CWD/DB,
+     # provider mocks, scheduler/write pause, exact transient cleanup, and command approval.
+     # Do not run the package's default real-state suites as release evidence until isolated.
      ./scripts/ai-env/gravitas verify --session-dir "$SESSION"
      ```
   3. **Run `/quality-gate`, Security Scans & Optional Authorized Read-Only Preflights**:
@@ -503,7 +500,7 @@ This handbook provides **16 concrete end-to-end engineering scenarios** unifying
 ---
 
 ### Scenario 16: Maintaining Project & AI-Environment Quality
-**Pipeline**: `config-health` & `skill-stocktake` (`/skill-health`) $\rightarrow$ `./scripts/ai-env/ecc doctor` $\rightarrow$ `./scripts/ai-env/gravitas doctor` & `gravitas gc` $\rightarrow$ `node scripts/ai-env/verify-integration.mjs`
+**Pipeline**: `config-health` & static inventory → ECC/Gravitas diagnostics → optional Gravitas `gc --apply` after approval → `verify-integration.mjs` **only in an approved disposable copy**
 
 - **Goal**: Continuously audit configuration hygiene, prune stale session ledgers, prevent skill/hook drift across all 3 ecosystems, and verify zero regression on `new-app/` and normative `docs/`.
 - **Capabilities loaded**:
@@ -527,8 +524,9 @@ This handbook provides **16 concrete end-to-end engineering scenarios** unifying
      ```
   3. **Audit Skill Inventory & Run Full Integration Suite (`/skill-health` + `verify-integration.mjs`)**:
      - In Claude Code: `/skill-health` or `/harness-audit` (in Copilot: load `.github/skills/config-health/SKILL.md` and `.github/skills/skill-stocktake/SKILL.md`).
-     - Execute automated repository verification:
+     - Execute repository verification only in a disposable copy with explicit cleanup approval; the verifier is state-mutating, not read-only.
        ```bash
+       # Approved disposable-copy workflow only:
        node scripts/ai-env/verify-integration.mjs
        ```
 
@@ -561,11 +559,13 @@ All three upstream repositories are **commit-pinned** inside [`scripts/ai-env/bo
    - Confirm `.egm/UPSTREAM_VERSION.json` reflects the new SHA and `.claude/agents/egm-*.md` / `.github/prompts/egm-*.prompt.md` still match `.egm/agents/*.md`.
 3. **Update Gravitas (`udaysharmadev/Gravitas`)**:
    - Check upstream release metadata offline-tolerantly if desired (`./scripts/ai-env/gravitas update`), then update `GRAVITAS_SHA` in `scripts/ai-env/bootstrap.sh`, rebuild the isolated Python venv, re-sync `.gravitas-core/`, and migrate any existing session contracts:
+     This replacement is a human-approved maintenance package. First snapshot/backup the existing venv and session state, then rename it rather than recursively deleting it:
      ```bash
-     rm -rf .tools/gravitas-venv
+     BACKUP=".tools/gravitas-venv.backup-$(date +%Y%m%d%H%M%S)"
+     mv .tools/gravitas-venv "$BACKUP"
      ./scripts/ai-env/bootstrap.sh --refresh-gravitas
      ./scripts/ai-env/gravitas doctor
-     ./scripts/ai-env/gravitas migrate
+     # Run migration only after reviewing its exact session scope.
      ```
 
 ---
@@ -599,11 +599,13 @@ git --no-pager -C .tools/gravitas-src log --oneline HEAD..FETCH_HEAD -- skills/ 
 #### A. Adding Excluded or Newly Released Skills (`73` ECC + `4` Gravitas Secondary Skills)
 To preserve routing precision, `73` off-domain ECC skills (e.g., `swiftui-patterns`, `pytorch-patterns`, `seo`, `video-editing`) and `4` non-packaged secondary Gravitas skills (`gravitas-typescript`, `gravitas-python`, `gravitas-perf`, `gravitas-security`) are excluded by default.
 ```bash
-# Option 1 — Install an excluded ECC skill into .github/skills/<skill-id> + symlink bridges:
-./scripts/ai-env/ecc-install --target copilot --skills <skill-id> --dry-run
-./scripts/ai-env/ecc-install --target copilot --skills <skill-id>
-ln -snf "../../.github/skills/<skill-id>" ".claude/skills/<skill-id>"
-ln -snf "../../.github/skills/<skill-id>" ".agents/skills/<skill-id>"
+# Option 1 — use an explicit reviewed skill ID:
+SKILL_ID="example-skill-id"
+./scripts/ai-env/ecc-install --target copilot --skills "$SKILL_ID" --dry-run
+# Apply only after reviewing the preview:
+./scripts/ai-env/ecc-install --target copilot --skills "$SKILL_ID"
+ln -snf "../../.github/skills/$SKILL_ID" ".claude/skills/$SKILL_ID"
+ln -snf "../../.github/skills/$SKILL_ID" ".agents/skills/$SKILL_ID"
 
 # Option 2 — Opt in to an excluded secondary Gravitas skill (e.g., gravitas-typescript):
 cp -R ".tools/gravitas-src/skills/gravitas-typescript" ".gravitas-core/skills/gravitas-typescript"
@@ -613,13 +615,15 @@ ln -snf "../../.gravitas-core/skills/gravitas-typescript" ".agents/skills/gravit
 
 #### B. Removing Obsolete Skills Safely (Zero Dangling Symlinks)
 ```bash
-# 1. Remove the canonical skill directory (or add --without <component> in ecc-copilot-install.json):
-rm -rf ".github/skills/<obsolete-skill-id>"
+# 1. Select an explicit component name and preview the removal.
+COMPONENT="obsolete-component"
+./scripts/ai-env/ecc-install --target copilot --without "$COMPONENT" --dry-run
 
-# 2. Prune any dangling symlinks in .claude/skills/ and .agents/skills/:
-find .claude/skills .agents/skills -type l ! -exec test -e {} \; -print -delete
+# 2. List broken symlinks for a reviewed cleanup plan; do not auto-delete in this audit guide.
+find .claude/skills .agents/skills -type l ! -exec test -e {} \; -print
 
-# 3. Verify install-state health (and sync expected counts in verify-integration.mjs + catalog docs):
+# 3. Verify install state with static inventory/doctor checks.
+# The full verifier writes/cleans state and is not an automatically safe follow-up.
 ./scripts/ai-env/ecc doctor
 ```
 
@@ -631,9 +635,9 @@ find .claude/skills .agents/skills -type l ! -exec test -e {} \; -print -delete
 ./scripts/ai-env/ecc uninstall --target copilot
 ./scripts/ai-env/ecc uninstall --target claude-project
 
-# Optional full removal of EGM, Gravitas Core, symlinked skills, and gitignored local caches
-# (Preserves all 17 legacy .agents/teamwork_preview_* directories and 100% of new-app/ + docs/SSOT.md):
-rm -rf .egm .gravitas-core .agents/skills .tools .ecc-memory .gravitas
+# Full removal requires a separately approved cleanup plan and rollback copy.
+# Do not run a blanket recursive delete against tracked vendored assets or local session state.
+# First list the exact paths, back them up, run installer dry-runs, and obtain scope approval.
 ```
 
 ---
@@ -645,8 +649,10 @@ rm -rf .egm .gravitas-core .agents/skills .tools .ecc-memory .gravitas
 - **Built-In Fix & Manual Recovery**:
   - `scripts/ai-env/bootstrap.sh` automatically detects `new-app/certs/zscaler.pem`, exports `SSL_CERT_FILE="$REPO_ROOT/new-app/certs/zscaler.pem"`, and invokes `uv pip install --system-certs --python .tools/gravitas-venv/bin/python .tools/gravitas-src` so macOS Keychain + corporate roots are trusted.
   - If your workstation uses a rotated corporate CA bundle outside `new-app/certs/zscaler.pem`, run:
+    After operator approval, archive the venv rather than deleting it immediately:
     ```bash
-    rm -rf .tools/gravitas-venv
+    BACKUP=".tools/gravitas-venv.backup-$(date +%Y%m%d%H%M%S)"
+    mv .tools/gravitas-venv "$BACKUP"
     SSL_CERT_FILE="/path/to/corporate-ca.pem" UV_NATIVE_TLS=true ./scripts/ai-env/bootstrap.sh --refresh-gravitas
     ```
 
@@ -657,12 +663,15 @@ rm -rf .egm .gravitas-core .agents/skills .tools .ecc-memory .gravitas
 #### C. Broken `.tools/gravitas-venv` After Homebrew `python3` Upgrade
 - **Symptoms**: `./scripts/ai-env/gravitas: bad interpreter: No such file or directory` after `brew upgrade python`.
 - **Fix**: Rebuild the isolated virtualenv in seconds (Gravitas requires Python `>=3.9`, tested on `3.9`, `3.12`, `3.14` with zero third-party PyPI runtime dependencies):
+  After an approved backup, archive the broken venv and rebuild:
   ```bash
-  rm -rf .tools/gravitas-venv && ./scripts/ai-env/bootstrap.sh
+  BACKUP=".tools/gravitas-venv.broken-$(date +%Y%m%d%H%M%S)"
+  mv .tools/gravitas-venv "$BACKUP"
+  ./scripts/ai-env/bootstrap.sh
   ```
 
 #### D. Gravitas Research-Preview Host Hook Caveats
-- Upstream Gravitas `v4.0.0` documents two open P1 host-adapter issues (`post_tool.py` validator self-staleness in Antigravity Native and OpenCode 2.x `{ id, setup(ctx) }` plugin signature mismatch). This repository intentionally integrates **Gravitas Core** (`.gravitas-core/`) + the **deterministic `gravitas` CLI** (`./scripts/ai-env/gravitas`) alongside ECC's `.claude/settings.json` hooks rather than co-mounting experimental Gravitas `PreToolUse`/`Stop` hooks, giving deterministic evidence chains with zero hook collisions.
+- Upstream Gravitas `v4.0.0` has documented host-adapter issues. This repository currently mounts neither Gravitas hooks nor active ECC hooks: `.claude/settings.json` registers zero lifecycle hooks. The available Gravitas CLI and agent instructions are manual/policy-assisted, not machine-enforced.
 
 ---
 
@@ -675,18 +684,18 @@ rm -rf .egm .gravitas-core .agents/skills .tools .ecc-memory .gravitas
 3. **EGM Goldfish Isolation Refusals (`/egm-review`, `/egm-brainstorm`, `/egm-review-loop`)**:
    - By design, EGM refuses to simulate Goldfish reviews inline in the Elephant context. Enable **Agent mode with subagents** in VS Code Copilot or run in Claude Code (`omitClaudeMd: true` in `.claude/agents/egm-*.md`). If nested subagents are unsupported, use **direct dispatch** from the Elephant to each Goldfish persona instead of nesting via `egm-synthesizer`, and keep `EGM package root: .egm` in context.
 4. **Gravitas Verification Failures (`STALE`, Retry-Ban, or Missing Anchor)**:
-   - Run `./scripts/ai-env/gravitas explain` to inspect why a session has unverified criteria or blocked fingerprints.
+   - Run `./scripts/ai-env/gravitas explain --session-dir .gravitas/sessions/example-session-id` only after an approved session directory exists; use its concrete ID in the command.
    - If a file was edited *after* `gravitas validator` ran (`timestamp <= last_write_time`), re-run `./scripts/ai-env/gravitas validator ...` so fresh post-write `PASS` evidence is recorded.
-   - If verifying a pre-existing ledger after clearing `.tools/gravitas-anchors/`, run `./scripts/ai-env/gravitas verify --session-dir <dir> --backfill-anchors`.
-5. **Claude Hook Latency Tuning & `<10` MCP Context Budget**:
-   - Tune Claude hooks via `ECC_HOOK_PROFILE=minimal|standard|strict`, `ECC_DISABLED_HOOKS="stop:desktop-notify,stop:format-typecheck"`, or temporary `ECC_HOOKS_ENABLED=false` (never use `git commit --no-verify`).
+   - If an approved recovery plan intentionally backfills a pre-existing ledger, use an explicit session path such as `.gravitas/sessions/example-session-id`; `--backfill-anchors` is mutating and requires its own scope/rollback approval.
+5. **Future Claude Hook Tuning & `<10` MCP Context Budget**:
+   - The checked `.claude/settings.json` registers zero hooks, so profile/disable variables have no active effect now. Only after an approved re-registration may they tune hook latency; never use `git commit --no-verify`.
    - Keep active MCP servers **`<10`** (`<80` total tools); workspace `.vscode/mcp.json` and `.mcp.json` register only `ecc-memory` (`./scripts/ai-env/ecc-memory-mcp`). Repair/check the vault via `ECC_MEMORY_PROJECT_ROOT="$PWD/.ecc-memory" ./scripts/ai-env/ecc memory doctor --json`.
 
 ---
 
 ### 6. Validating Updates End-to-End (`verify-integration.mjs`)
 
-After **any** update to ECC, EGM, Gravitas, skills, hooks, prompts, or documentation, run the complete non-destructive validation suite from the repository root and require `0` failures before committing:
+After an update, prefer static/read-only checks first. The complete `verify-integration.mjs` suite is **mutating and cleanup-capable**, so run it only in a disposable copy with explicit command/cleanup approval; do not execute it directly against protected or valuable session state:
 ```bash
 # 1. Run full 3-repository integration, symlink, MCP, CLI, and non-regression suite:
 node scripts/ai-env/verify-integration.mjs
@@ -705,23 +714,18 @@ git --no-pager status --porcelain -- new-app .github/workflows/ci.yml docs/SSOT.
 
 ## Verification & Validation Evidence
 
-Executed on `2026-11-29` via `node scripts/ai-env/verify-integration.mjs` (**`16 / 16` checks `PASS`, `0` failed**) and `npm --prefix new-app run typecheck` (**`0` errors**):
+The earlier `16 / 16 PASS` and typecheck claims were historical assertions from a previous verification attempt. They are **not current evidence**. The 2026-11-29 audit did not execute `verify-integration.mjs` because it creates/removes state and can delete `new-app/.gravitas`; it did not run npm typechecks, lint, builds, E2E, Playwright, MCP bootstrap, AgentShield, or provider commands because the separate command-manifest approval was unavailable.
 
-| # | Check Category | Command / Assertion | Status | Verified Result |
-|---|---|---|---|---|
-| 1 | Installation | ECC runtime hydrated at pinned `v2.2.3` SHA | **PASS** | `ECC v2.2.3 @ 4adeee6732a1` |
-| 2 | Installation | Google EGM canonical bundle intact at `v0.1.1` SHA | **PASS** | `EGM v0.1.1 @ 46933754e63c` |
-| 3 | Installation | Gravitas CLI & canonical core bundle intact at `v4.0.0` SHA | **PASS** | `Gravitas v4.0.0 @ e0d22cd4f763 (mode=installed, skill=true, evidence_chain=true)` |
-| 4 | Installation | AgentShield CLI wrapper operational | **PASS** | `ecc-agentshield v1.6.0` |
-| 5 | Integration | `./scripts/ai-env/ecc doctor --json` across `copilot` & `claude-project` | **PASS** | `checked=2, ok=2, warnings=0, errors=0` |
-| 6 | Skill Discovery | All `265` unique skills (`255` ECC + `8` EGM + `2` Gravitas) discoverable with zero duplicates | **PASS** | `265` skills verified; `0` duplicates; `.claude/skills` & `.agents/skills` symlinks and EGM `../../` paths intact |
-| 7 | Agent & Command Discovery | Copilot agents (`85`), Copilot prompts (`20`), Claude agents (`86`), Claude commands (`112`) | **PASS** | Frontmatter schemas, `omitClaudeMd: true` Goldfish isolation, and `Prompt Defense Baseline` verified |
-| 8 | Hooks & Automation | `.claude/settings.json` hooks + `block-no-verify.js` live smoke test | **PASS** | Safe `git status` allowed; `git commit --no-verify` blocked; `Read(new-app/.env)` deny rules active |
-| 9 | MCP Integration | `./scripts/ai-env/ecc-memory-mcp` JSON-RPC 2.0 `initialize` + `tools/list` round-trip | **PASS** | `ecc-memory-vault` exposed `[memory_doctor, memory_read, memory_save, memory_search]` |
-| 10 | Functional Workflow 1 | Project Analysis (`gravitas context` on `new-app/src/index.ts` + onboarding/bootstrap skills) | **PASS** | AST/regex symbol/dependency index built & queried cleanly; transient `.gravitas` cleaned |
-| 11 | Functional Workflow 2 | Feature Planning (`gravitas decide` + `/egm-draft` + `/plan`) | **PASS** | `planning=deep, verification=impact, delegation=none` |
-| 12 | Functional Workflow 3 | Implementation Containment (`gravitas guard` out-of-scope write test) | **PASS** | Deterministically denied write outside `allowed_write_scope` (`Scope violation`) |
-| 13 | Functional Workflow 4 & 6 | Debugging, Edge-Cases & Testing (`gravitas edge-cases` + `gravitas validators` on `new-app/`) | **PASS** | Discovered `[eslint, jest, npm-lint, npm-test, npm-typecheck, tsc, vitest]` + generated boundary vectors |
-| 14 | Functional Workflow 5 & 8 | Code Review & Security (`agentshield scan --path .claude` + `ecc security-ioc-scan`) | **PASS** | `critical=0` (`defenses=28`); supply-chain IOC scan passed (`343` files inspected) |
-| 15 | Functional Workflow 7 | Documentation & Local Relative-Link Integrity (`16` authoritative files) | **PASS** | `0` broken local Markdown links across all `13` Markdown files (`3,340+` lines in `docs/ai-agent-environment/`) |
-| 16 | Safety & Non-Regression | `git status --porcelain` on protected paths + `npm --prefix new-app run typecheck` | **PASS** | `0` changes to `new-app/`, `ci.yml`, `SSOT.md`, `CURRENT_STATE_AUDIT.md`, `VALIDATION_AND_READINESS.md`; all `16` `teamwork_preview_*` dirs intact; `tsc --noEmit` passed |
+| Evidence surface | 2026-11-29 status | Exact limitation |
+|---|---|---|
+| Static inventories | **PASS (static)** | `265` skills, `85` Copilot agents, `86` Claude agents, `112` commands, `20` prompts, `121` Copilot rules, and local EGM/Gravitas files were inventoried. |
+| EGM identity | **PASS (static)** | Local vendored/upstream source metadata match `0.1.1` at `46933754e63c`; host-reported fresh-review results were retained only in session evidence, so they do not establish runtime isolation or release acceptance from the checkout. |
+| Claude hooks | **FAIL / disabled** | `.claude/settings.json` registers `0` hooks; `28` definitions are only backed up. Direct script execution does not prove lifecycle registration. |
+| Gravitas containment | **PARTIAL / manual** | CLI and policy files exist, but no native Copilot/Claude interception is mounted. |
+| Gravitas AzureTasks template | **FAIL** | It does not validate against `contract.json`; it lacks required keys and uses `description` where `statement` is required. |
+| EGM package generation | **FAIL (static)** | The checked curated bundle lacks required `assets/icon.svg`. |
+| Documentation links | **PASS (static)** | Changed/new maintained Markdown was checked by a read-only verifier with zero broken relative links. |
+| Product tests/build/typecheck | **NOT RUN** | Command-manifest approval and isolated state setup were required. No product PASS claim is made. |
+| Non-regression worktree | **PARTIAL** | The audit changed only allowlisted docs; unrelated pre-existing runtime/test/CI changes remain in the dirty worktree and were not overwritten. |
+
+See [PROJECT_GAP_REGISTER.md](../PROJECT_GAP_REGISTER.md) GAP-065–072 for the canonical AI-environment gap set.

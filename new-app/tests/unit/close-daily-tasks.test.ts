@@ -27,6 +27,11 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
     maxRetries: 3,
     initialRetryDelayMs: 100,
     githubUserSuffix: '_bflghec',
+    tenantLifecycleMapping: {
+      create: { toState: 'New' },
+      activate: { fromStates: ['New'], toState: 'Active' },
+      close: { fromStates: ['Active'], toState: 'Closed', setRemainingWorkToZero: true },
+    },
     people: [
       {
         key: 'user1',
@@ -34,6 +39,7 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
         assignedTo: 'alice@example.com',
         role: 'Dev On-Role',
         enabled: true,
+        autoCloseEnabled: true,
       },
     ],
   };
@@ -54,6 +60,7 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
   it('preserves PascalCase fields when tenant rules reject closure', async () => {
     const candidateTasks = [{
       id: 1001,
+      rev: 1,
       fields: {
         'System.Id': 1001,
         'System.Title': '3in1_PWA_MyAccount | 15 Oct',
@@ -73,8 +80,9 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
       findCandidateTasks: vi.fn().mockResolvedValue(candidateTasks),
       getWorkItem: vi.fn().mockResolvedValue({
         id: 1001,
+        rev: 1,
         fields: {
-          'System.State': 'Closed',
+          'System.State': 'Active',
           'System.AssignedTo': { displayName: 'Alice Smith', uniqueName: 'alice@example.com' },
         },
       }),
@@ -102,6 +110,7 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
   it('preserves lowercase fields when tenant rules reject closure', async () => {
     const candidateTasks = [{
       id: 1002,
+      rev: 1,
       fields: {
         'System.Id': 1002,
         'System.Title': '3in1_PWA_MyAccount | 15 Oct',
@@ -121,8 +130,9 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
       findCandidateTasks: vi.fn().mockResolvedValue(candidateTasks),
       getWorkItem: vi.fn().mockResolvedValue({
         id: 1002,
+        rev: 1,
         fields: {
-          'System.State': 'Closed',
+          'System.State': 'Active',
           'System.AssignedTo': { displayName: 'Alice Smith', uniqueName: 'alice@example.com' },
         },
       }),
@@ -149,6 +159,7 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
   it('does not attempt alternate casing fallback after a rejected transition', async () => {
     const candidateTasks = [{
       id: 1003,
+      rev: 1,
       fields: {
         'System.Id': 1003,
         'System.Title': '3in1_PWA_MyAccount | 15 Oct',
@@ -168,8 +179,9 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
       findCandidateTasks: vi.fn().mockResolvedValue(candidateTasks),
       getWorkItem: vi.fn().mockResolvedValue({
         id: 1003,
+        rev: 1,
         fields: {
-          'System.State': 'Closed',
+          'System.State': 'Active',
           'System.AssignedTo': { displayName: 'Alice Smith', uniqueName: 'alice@example.com' },
         },
       }),
@@ -203,11 +215,12 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
     // no Actual dates, no Planned dates, and no Description
     const candidateTasks = [{
       id: 10707242,
+      rev: 1,
       fields: {
         'System.Id': 10707242,
         'System.Title': '3in1_PWA_MyAccount | 22 Oct',
         'System.AssignedTo': { displayName: 'Alice Smith', uniqueName: 'alice@example.com' },
-        'System.State': 'New',
+        'System.State': 'Active',
         'Custom.PlannedStartDate': '2026-10-22T04:00:00.000Z',
         // No OriginalEstimate, no CompletedWork, no RemainingWork
         // No ActualStartDate, no ActualEndDate
@@ -225,8 +238,9 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
       findCandidateTasks: vi.fn().mockResolvedValue(candidateTasks),
       getWorkItem: vi.fn().mockResolvedValue({
         id: 10707242,
+        rev: 1,
         fields: {
-          'System.State': 'Closed',
+          'System.State': 'Active',
           'System.AssignedTo': { displayName: 'Alice Smith', uniqueName: 'alice@example.com' },
         },
       }),
@@ -261,10 +275,11 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
   it('classifies validate-only TF401320 required-field errors as reviewable without mutating Azure', async () => {
     const candidateTasks = [{
       id: 10922562,
+      rev: 1,
       fields: {
         'System.Title': '3in1_PWA_MyAccount | 15 Oct',
         'System.AssignedTo': { displayName: 'Alice Smith', uniqueName: 'alice@example.com' },
-        'System.State': 'New',
+        'System.State': 'Active',
         'Custom.PlannedStartDate': '2026-10-15T04:00:00.000Z',
         'System.Description': 'Human-entered completion notes',
       },
@@ -276,6 +291,7 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
     const patchWorkItem = vi.fn();
     const mockRepo = {
       findCandidateTasks: vi.fn().mockResolvedValue(candidateTasks),
+      getWorkItem: vi.fn().mockResolvedValue(candidateTasks[0]),
       validateWorkItemPatch,
       patchWorkItem,
     } as unknown as WorkItemRepository;
@@ -295,6 +311,102 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
       htmlDescription: 'Human-entered completion notes',
     });
     expect(output.results[0].error).toContain('Actual Start date');
+  });
+
+  it('does not implicitly opt a member into closure', async () => {
+    const configWithoutConsent = {
+      ...baseConfig,
+      people: [{ key: 'user1', name: 'Alice Smith', assignedTo: 'alice@example.com', enabled: true }],
+    };
+    const repository = {
+      findCandidateTasks: vi.fn(),
+      patchWorkItem: vi.fn(),
+    } as unknown as WorkItemRepository;
+
+    const output = await new CloseDailyTasksUseCase(
+      configWithoutConsent, repository, mockDatePlanning, mockGitHubClient
+    ).execute({ asOf: '2026-10-15' });
+
+    expect(output.totalFound).toBe(0);
+    expect(repository.findCandidateTasks).not.toHaveBeenCalled();
+  });
+
+  it('does not set Remaining Work to zero without the exact tenant policy', async () => {
+    const config = {
+      ...baseConfig,
+      tenantLifecycleMapping: {
+        create: { toState: 'New' },
+        activate: { fromStates: ['New'], toState: 'Active' },
+        close: { fromStates: ['Active'], toState: 'Closed', setRemainingWorkToZero: false },
+      },
+    };
+    const candidate = {
+      id: 1090,
+      rev: 2,
+      fields: {
+        'System.Title': '3in1_PWA_MyAccount | 15 Oct',
+        'System.AssignedTo': 'alice@example.com',
+        'System.State': 'Active',
+        'Custom.PlannedStartDate': '2026-10-15T04:00:00Z',
+        'Microsoft.VSTS.Scheduling.RemainingWork': 4,
+        'Microsoft.VSTS.Scheduling.CompletedWork': 3,
+      },
+    };
+    const repository = {
+      findCandidateTasks: vi.fn().mockResolvedValue([candidate]),
+      getWorkItem: vi.fn().mockResolvedValue(candidate),
+      patchWorkItem: vi.fn().mockResolvedValue(candidate),
+    } as unknown as WorkItemRepository;
+
+    const output = await new CloseDailyTasksUseCase(
+      config, repository, mockDatePlanning, mockGitHubClient
+    ).execute({ asOf: '2026-10-15', personKeys: ['user1'] });
+
+    expect(output.results[0].remainingWork).toBe(4);
+    const ops = (repository.patchWorkItem as any).mock.calls[0][1];
+    expect(ops.some((op: any) => op.path === '/fields/Microsoft.VSTS.Scheduling.RemainingWork')).toBe(false);
+  });
+
+  it('blocks closure after an external assignment or revision edit', async () => {
+    const candidate = {
+      id: 1091,
+      rev: 7,
+      fields: {
+        'System.Title': '3in1_PWA_MyAccount | 15 Oct',
+        'System.AssignedTo': 'alice@example.com',
+        'System.State': 'Active',
+        'Custom.PlannedStartDate': '2026-10-15T04:00:00Z',
+      },
+    };
+    const repository = {
+      findCandidateTasks: vi.fn().mockResolvedValue([candidate]),
+      getWorkItem: vi.fn().mockResolvedValue({
+        ...candidate,
+        rev: 8,
+        fields: { ...candidate.fields, 'System.AssignedTo': 'other@example.com' },
+      }),
+      patchWorkItem: vi.fn(),
+    } as unknown as WorkItemRepository;
+
+    const output = await new CloseDailyTasksUseCase(
+      baseConfig, repository, mockDatePlanning, mockGitHubClient
+    ).execute({ asOf: '2026-10-15', personKeys: ['user1'] });
+
+    expect(output.results[0].status).toBe('failed');
+    expect(repository.patchWorkItem).not.toHaveBeenCalled();
+  });
+
+  it('blocks closure when tenant lifecycle mappings are missing', async () => {
+    const repository = {
+      findCandidateTasks: vi.fn(),
+      patchWorkItem: vi.fn(),
+    } as unknown as WorkItemRepository;
+    const config = { ...baseConfig, tenantLifecycleMapping: undefined };
+
+    await expect(new CloseDailyTasksUseCase(
+      config, repository, mockDatePlanning, mockGitHubClient
+    ).execute({ asOf: '2026-10-15', dryRun: true })).rejects.toThrow('tenant lifecycle mapping');
+    expect(repository.findCandidateTasks).not.toHaveBeenCalled();
   });
 
   it('excludes people who have autoCloseEnabled set to false when running in all-members mode', async () => {
@@ -322,6 +434,7 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
       findCandidateTasks: vi.fn().mockResolvedValue([
         {
           id: 2001,
+          rev: 1,
           fields: {
             'System.Id': 2001,
             'System.Title': '3in1_PWA_MyAccount | 15 Oct',
@@ -334,6 +447,7 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
         },
         {
           id: 2002,
+          rev: 1,
           fields: {
             'System.Id': 2002,
             'System.Title': '3in1_PWA_MyAccount | 15 Oct',
@@ -346,7 +460,11 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
         },
       ]),
       patchWorkItem: vi.fn().mockResolvedValue({ id: 2001, fields: { 'System.State': 'Closed' } }),
-      getWorkItem: vi.fn().mockResolvedValue({ id: 2001, fields: { 'System.State': 'Closed' } }),
+      getWorkItem: vi.fn().mockResolvedValue({
+        id: 2001,
+        rev: 1,
+        fields: { 'System.State': 'Active', 'System.AssignedTo': 'alice@example.com' },
+      }),
     };
 
     const useCase = new CloseDailyTasksUseCase(configWithExclusions, mockRepo, mockDatePlanning, mockGitHubClient);
@@ -377,6 +495,7 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
       findCandidateTasks: vi.fn().mockResolvedValue([
         {
           id: 2002,
+          rev: 1,
           fields: {
             'System.Id': 2002,
             'System.Title': '3in1_PWA_MyAccount | 15 Oct',
@@ -389,7 +508,11 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
         },
       ]),
       patchWorkItem: vi.fn().mockResolvedValue({ id: 2002, fields: { 'System.State': 'Closed' } }),
-      getWorkItem: vi.fn().mockResolvedValue({ id: 2002, fields: { 'System.State': 'Closed' } }),
+      getWorkItem: vi.fn().mockResolvedValue({
+        id: 2002,
+        rev: 1,
+        fields: { 'System.State': 'Active', 'System.AssignedTo': 'bob@example.com' },
+      }),
     };
 
     const useCase = new CloseDailyTasksUseCase(configWithExclusions, mockRepo, mockDatePlanning, mockGitHubClient);
@@ -404,6 +527,7 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
   it('matches and closes candidate task strictly as per its Planned Start Date', async () => {
     const candidateTasks = [{
       id: 7001,
+      rev: 1,
       fields: {
         'System.Id': 7001,
         'System.Title': '3in1_PWA_MyAccount | Code Review and Testing',
@@ -425,8 +549,9 @@ describe('CloseDailyTasksUseCase - Process Rule Recovery (TF401320)', () => {
       findCandidateTasks: vi.fn().mockResolvedValue(candidateTasks),
       getWorkItem: vi.fn().mockResolvedValue({
         id: 7001,
+        rev: 1,
         fields: {
-          'System.State': 'Closed',
+          'System.State': 'Active',
           'System.AssignedTo': { displayName: 'Alice Smith', uniqueName: 'alice@example.com' },
         },
       }),

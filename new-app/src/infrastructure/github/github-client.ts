@@ -83,7 +83,8 @@ export class GitHubClient implements IGitHubClient {
   }
 
   get token(): string | undefined {
-    return this.options.token || process.env.GITHUB_TOKEN || process.env.GH_PAT;
+    if (this.options.token !== undefined) return this.options.token;
+    return process.env.GITHUB_TOKEN || process.env.GH_PAT;
   }
 
   get defaultOrg(): string | undefined {

@@ -5,13 +5,13 @@
  * CLI + Web UI + Scheduler daemon
  */
 
-import * as dotenv from 'dotenv';
 import { buildApp } from './container.js';
 import { logger } from './infrastructure/logging/logger.js';
 import { AppServer } from './presentation/api/server.js';
 import { assertTlsSafety } from './infrastructure/security/tls-safety.js';
+import { assertWriteAllowed, loadLocalEnvironment } from './presentation/api/env-validation.js';
 
-dotenv.config();
+loadLocalEnvironment();
 
 assertTlsSafety();
 
@@ -158,6 +158,12 @@ async function main(): Promise<void> {
 
   const autoStartScheduler = opts.command === 'serve' || opts.command === 'daemon';
   const app = await buildApp(opts.configFile, { autoStartScheduler });
+
+  if (opts.command === 'daemon' || opts.command === 'repair' ||
+    (opts.command === 'run' && !opts.dryRun) ||
+    (opts.command === 'close-today' && !opts.dryRun)) {
+    assertWriteAllowed(`the ${opts.command} command`);
+  }
 
   switch (opts.command) {
     case 'serve': {

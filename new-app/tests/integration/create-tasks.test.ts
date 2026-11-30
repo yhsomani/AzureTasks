@@ -144,9 +144,14 @@ const config: AppConfig = {
   startTime: '09:30', timezone: 'UTC', skipWeekends: true, stopDay: 'THURSDAY',
   stopDayOfWeek: 4, thursdayMode: 'CURRENT', defaultState: 'New', autoClose: false,
   copyEstimates: true, resetActualWork: true, maxRetries: 1, initialRetryDelayMs: 0,
+  tenantLifecycleMapping: {
+    create: { toState: 'New' },
+    activate: { fromStates: ['New'], toState: 'Active' },
+    close: { fromStates: ['Active'], toState: 'Closed' },
+  },
   people: [
-    { key: 'p1', name: 'Alice', assignedTo: 'alice@b.com', enabled: true },
-    { key: 'p2', name: 'Bob', assignedTo: 'bob@b.com', enabled: true },
+    { key: 'p1', name: 'Alice', assignedTo: 'alice@b.com', enabled: true, autoCreateEnabled: true },
+    { key: 'p2', name: 'Bob', assignedTo: 'bob@b.com', enabled: true, autoCreateEnabled: true },
   ],
 };
 

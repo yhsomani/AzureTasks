@@ -2,6 +2,7 @@
  * Type-Safe HTTP API Client for WorkOps SPA
  */
 
+import { fetchCoordinator } from './fetch-coordinator.js';
 import type {
   AzureOverviewResponse,
   AzureBuildHealthResponse,
@@ -17,6 +18,8 @@ import type {
 export interface RequestOptions extends RequestInit {
   timeoutMs?: number;
   skipCache?: boolean;
+  cacheTtlMs?: number;
+  cacheTags?: readonly string[];
 }
 
 interface ApiResponse<T = unknown> {
@@ -27,81 +30,76 @@ interface ApiResponse<T = unknown> {
   [key: string]: unknown;
 }
 
-const cache = new Map<string, { timestamp: number; data: unknown }>();
 const CACHE_TTL_MS = 10_000;
 
 export async function apiRequest<T = unknown>(
   url: string,
   options: RequestOptions = {}
 ): Promise<T> {
-  const method = options.method?.toUpperCase() || 'GET';
+  const {
+    timeoutMs = 25_000,
+    skipCache = false,
+    cacheTtlMs = CACHE_TTL_MS,
+    cacheTags = [],
+    ...requestInit
+  } = options;
+  const method = requestInit.method?.toUpperCase() || 'GET';
   const isGet = method === 'GET';
+  const tags = [...new Set([url.split('?')[0], ...cacheTags])];
 
-  // SWR Cache for GET requests
-  if (isGet && !options.skipCache) {
-    const cached = cache.get(url);
-    if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
-      return cached.data as T;
-    }
-  }
+  const load = async (): Promise<T> => {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
-  const controller = new AbortController();
-  const timeoutMs = options.timeoutMs || 25_000;
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-
-  try {
-    const headers = new Headers(options.headers || {});
-    if (!headers.has('Content-Type') && options.body && typeof options.body === 'string') {
-      headers.set('Content-Type', 'application/json');
-    }
-    headers.set('Accept', 'application/json');
-
-    const response = await fetch(url, {
-      ...options,
-      signal: options.signal || controller.signal,
-      headers,
-    });
-
-    clearTimeout(timeoutId);
-
-    if (response.status === 401) {
-      throw new Error('Authentication required. Please check your credentials.');
-    }
-    if (response.status === 403) {
-      throw new Error('Access denied. You do not have permission for this action.');
-    }
-
-    const contentType = response.headers.get('content-type') || '';
-    if (!contentType.includes('application/json')) {
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    try {
+      const headers = new Headers(requestInit.headers || {});
+      if (!headers.has('Content-Type') && requestInit.body && typeof requestInit.body === 'string') {
+        headers.set('Content-Type', 'application/json');
       }
-      return (await response.text()) as unknown as T;
-    }
+      headers.set('Accept', 'application/json');
 
-    const json = (await response.json()) as ApiResponse<T>;
+      const response = await fetch(url, {
+        ...requestInit,
+        signal: requestInit.signal || controller.signal,
+        headers,
+      });
 
-    if (!response.ok || json.success === false) {
-      throw new Error(json.error || json.message || `Request failed with status ${response.status}`);
-    }
+      if (response.status === 401) {
+        throw new Error('Authentication required. Please check your credentials.');
+      }
+      if (response.status === 403) {
+        throw new Error('Access denied. You do not have permission for this action.');
+      }
 
-    const resultData = (json.data !== undefined ? json.data : json) as T;
+      const contentType = response.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) {
+        if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+        return (await response.text()) as unknown as T;
+      }
 
-    if (isGet) {
-      cache.set(url, { timestamp: Date.now(), data: resultData });
+      const json = (await response.json()) as ApiResponse<T>;
+      if (!response.ok || json.success === false) {
+        throw new Error(json.error || json.message || `Request failed with status ${response.status}`);
+      }
+      return (json.data !== undefined ? json.data : json) as T;
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw new Error(`Request timed out after ${timeoutMs}ms.`);
+      }
+      if (err instanceof Error) throw err;
+      throw new Error('An unexpected network error occurred.');
+    } finally {
+      clearTimeout(timeoutId);
     }
+  };
 
-    return resultData;
-  } catch (err: unknown) {
-    clearTimeout(timeoutId);
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error(`Request timed out after ${timeoutMs}ms.`);
-    }
-    if (err instanceof Error) {
-      throw err;
-    }
-    throw new Error('An unexpected network error occurred.');
+  if (!isGet) {
+    fetchCoordinator.invalidate();
+    const result = await load();
+    fetchCoordinator.invalidate();
+    return result;
   }
+  return fetchCoordinator.request(url, load, { ttlMs: cacheTtlMs, tags, skipCache });
 }
 
 export const api = {
@@ -127,16 +125,12 @@ export const api = {
       { ...options, method: 'GET' }
     ),
   invalidateCache: (pattern?: string) => {
-    if (!pattern) {
-      cache.clear();
-      return;
-    }
-    for (const key of cache.keys()) {
-      if (key.includes(pattern)) {
-        cache.delete(key);
-      }
-    }
+    fetchCoordinator.invalidate(pattern ? { keyPattern: pattern } : {});
   },
+  invalidateCacheTags: (tags: readonly string[]) => {
+    fetchCoordinator.invalidate({ tags });
+  },
+  cacheSize: () => fetchCoordinator.cacheSize(),
   azureData: null as unknown as typeof azureDataApi,
 };
 

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Header } from './Header.js';
 import { Navigation } from './Navigation.js';
 import { Toast, type ToastMessage } from '../common/Toast.js';
@@ -9,6 +9,7 @@ import { TeamPlanningWorkspace } from '../workspaces/TeamPlanningWorkspace.js';
 import { GovernanceWorkspace } from '../workspaces/GovernanceWorkspace.js';
 import { AzureIntelligenceWorkspace } from '../workspaces/AzureIntelligenceWorkspace.js';
 import type { WorkspaceId, SubViewId } from '../../types/index.js';
+import { resolveScreen, resolveScreenBySubView } from '../../screens/registry.js';
 
 export function AppShell() {
   const { session, isViewer } = useSession();
@@ -18,6 +19,7 @@ export function AppShell() {
   const [currentSubView, setCurrentSubView] = useState<SubViewId>('mywork');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const closeMobileNav = useCallback(() => setMobileNavOpen(false), []);
 
   const addToast = (message: string, type: ToastMessage['type'] = 'info') => {
     const id = `${Date.now()}-${Math.random()}`;
@@ -31,25 +33,12 @@ export function AppShell() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
-  // URL hash navigation support
   useEffect(() => {
     const handleHash = () => {
-      const hash = window.location.hash.replace('#', '').toLowerCase();
-      if (!hash) return;
-
-      if (['mywork', 'dashboard', 'logs'].includes(hash)) {
-        setCurrentWorkspace('daily');
-        setCurrentSubView(hash as SubViewId);
-      } else if (['planner', 'explorer', 'burndown', 'lifecycle', 'people', 'calendar'].includes(hash)) {
-        setCurrentWorkspace('planning');
-        setCurrentSubView(hash as SubViewId);
-      } else if (['journal', 'scheduler', 'settings'].includes(hash)) {
-        setCurrentWorkspace('governance');
-        setCurrentSubView(hash as SubViewId);
-      } else if (['azure-overview', 'azure-builds', 'azure-teams', 'unassigned', 'sprint-progress'].includes(hash)) {
-        setCurrentWorkspace('intelligence');
-        setCurrentSubView(hash as SubViewId);
-      }
+      const screen = resolveScreen(window.location.hash);
+      if (!screen?.navigable) return;
+      setCurrentWorkspace(screen.workspace);
+      setCurrentSubView(screen.subView);
     };
 
     handleHash();
@@ -63,28 +52,12 @@ export function AppShell() {
       subView ||
       (ws === 'daily' ? 'mywork' : ws === 'planning' ? 'planner' : ws === 'governance' ? 'journal' : 'azure-overview');
     setCurrentSubView(view);
-    window.location.hash = view;
+    window.location.hash = resolveScreenBySubView(view)?.route ?? view;
   };
 
-  const pageCopy: Record<SubViewId, { title: string; subtitle: string }> = {
-    mywork: { title: 'My work', subtitle: 'A clear view of what needs your attention today.' },
-    dashboard: { title: "Today's delivery", subtitle: 'Review team deliverables and work completed today.' },
-    logs: { title: 'System activity', subtitle: 'Live operational events and application logs.' },
-    planner: { title: 'Plan & review', subtitle: "Shape the team's workload before creating work items." },
-    explorer: { title: 'Team workload', subtitle: 'Understand work distribution, capacity, and coverage.' },
-    burndown: { title: 'Sprint burndown', subtitle: 'Track progress against the current iteration.' },
-    lifecycle: { title: 'Work item lifecycle', subtitle: 'Review task state transitions and delivery flow.' },
-    people: { title: 'People', subtitle: 'Manage team identities, roles, and capacity.' },
-    calendar: { title: 'Team calendar', subtitle: 'Coordinate working days, holidays, and availability.' },
-    journal: { title: 'Audit trail', subtitle: 'Review attributed actions and operational outcomes.' },
-    scheduler: { title: 'Automation', subtitle: 'Manage scheduled jobs and recurring workflows.' },
-    settings: { title: 'Access & settings', subtitle: 'Configure identity, permissions, and workspace behavior.' },
-    'azure-overview': { title: 'Projects & health', subtitle: 'A cross-project view of delivery and engineering health.' },
-    'azure-builds': { title: 'Builds & pipelines', subtitle: 'Find delivery risks and inspect recent pipeline runs.' },
-    'azure-teams': { title: 'Connected teams', subtitle: 'Explore teams and project ownership from Azure DevOps.' },
-    unassigned: { title: 'Unassigned work', subtitle: 'Find work items that need a clear owner.' },
-    'sprint-progress': { title: 'Sprint progress', subtitle: 'See how work is moving through the current sprint.' },
-  };
+  const currentScreen = resolveScreenBySubView(currentSubView);
+  const pageTitle = currentScreen?.title ?? '3in1 Work';
+  const pageSubtitle = currentScreen?.subtitle;
 
   return (
     <div className="app flex min-h-screen bg-bg text-text">
@@ -102,14 +75,14 @@ export function AppShell() {
         currentSubView={currentSubView}
         onNavigate={handleNavigate}
         mobileOpen={mobileNavOpen}
-        onCloseMobile={() => setMobileNavOpen(false)}
+        onCloseMobile={closeMobileNav}
       />
 
       {/* Main Content Area */}
       <main id="main" tabIndex={-1} className="main flex-1 p-4 md:p-8 overflow-y-auto focus:outline-none">
         <Header
-          title={pageCopy[currentSubView].title}
-          subtitle={pageCopy[currentSubView].subtitle}
+          title={pageTitle}
+          subtitle={pageSubtitle}
           session={session}
           theme={theme}
           onToggleTheme={toggleTheme}

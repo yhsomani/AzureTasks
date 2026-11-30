@@ -1,6 +1,6 @@
 # Skills & Specialized Agents Catalog (`AzureTasks` / 3in1 Task Studio)
 
-This document is the authoritative, ground-truth catalog of every installed **AI skill (`265` total = `255` ECC + `8` EGM + `2` Gravitas)**, **intentionally excluded skill (`77` total = `73` ECC + `4` Gravitas)**, **specialized agent persona (`85` VS Code Copilot / `86` Claude Code = `72` ECC + `9/10` EGM + `4` Gravitas)**, **document evaluation standard (`5` EGM)**, and **contract/evidence JSON schema (`5` Gravitas)** in the `yhsomani/AzureTasks` repository.
+This document inventories the checked-in AI skills, agents, standards, and schemas. The 2026-11-29 audit found that several progressive Gravitas filenames, modes, schema dialect labels, and active-hook claims had drifted. See [PROJECT_GAP_REGISTER.md](../PROJECT_GAP_REGISTER.md) GAP-065–072. Counts below reflect filesystem evidence, but “installed” is not the same as active lifecycle registration.
 
 - **Parent Overview**: [README.md](./README.md)
 - **Commands, Prompts, CLI, MCP & Hooks Reference**: [COMMANDS_AND_HOOKS_REFERENCE.md](./COMMANDS_AND_HOOKS_REFERENCE.md)
@@ -26,7 +26,7 @@ This document is the authoritative, ground-truth catalog of every installed **AI
 | **ECC Specialized Subagents** | `72` | `.github/agents/*.md` & `.claude/agents/*.md` | Copilot frontmatter stripped to `name`/`description`; Claude frontmatter retains `model`/`tools`/`color` |
 | **Total Harness Agent Files** | **`85` / `86`** | `85` VS Code Copilot agents (`72` ECC + `9` EGM + `4` Gravitas) | `86` Claude Code agents (`72` ECC + `10` EGM + `4` Gravitas) |
 | **Google EGM Document Standards** | `5` | `.egm/resources/document_standards/*.md` | Referenced by path during zero-context Goldfish reviews |
-| **Gravitas Contract & Evidence Schemas** | `5` | `.gravitas-core/schemas/*.json` + `.gravitas-core/contract-template.azuretasks.json` | JSON Schema `2020-12` validation for `contract.json`, `evidence.jsonl`, episodes, and benchmarks |
+| **Gravitas Contract & Evidence Schemas** | `5` schema files + `1` project template | `.gravitas-core/schemas/*.json` + `.gravitas-core/contract-template.azuretasks.json` | Four checked schema files declare Draft-07; the benchmark schema does not declare a dialect. The project template is not currently schema-valid and is tracked as GAP-067. |
 
 ---
 
@@ -47,7 +47,7 @@ Every AI coding session (VS Code GitHub Copilot, Claude Code, OpenAI Codex, Gemi
    - Follow ECC's `lean@1` 8,000-token context-budget principle (`context-budget`, `token-budget-advisor`) and Gravitas's zero-LLM planning policy (`./scripts/ai-env/gravitas decide`): **select and read only the 1–3 `SKILL.md` files directly needed for the active task**.
    - **Never** bulk-read unrelated `SKILL.md` directories "just in case". The `265` installed skills are an on-demand library—skill descriptions are indexed lightly by the harness, while full `SKILL.md` bodies are loaded lazily.
 5. **Read Canonical Instructions & Define Execution Contracts Before Acting**:
-   - Load the chosen `SKILL.md` file(s) (`view` / `Read`). When executing any EGM workflow, read `.egm/resources/execution_instructions.md` and resolve `../../agents/` and `../../resources/` against `<repo>/.egm`. When executing non-trivial code mutations, define a Gravitas task contract (`mode`, `allowed_write_scope`, `AC-*`, `VAL-*` modeled on `.gravitas-core/contract-template.azuretasks.json`), read every target file in full before editing, and never repeat an identical failed command without `./scripts/ai-env/gravitas resolve-failure`.
+   - Load the chosen `SKILL.md` files. When executing EGM, read `.egm/resources/execution_instructions.md`. For non-trivial mutations, define a schema-valid Gravitas contract with exact `mode`, `allowed_write_scope`, `AC-*`, and required validators; do not copy the current `.gravitas-core/contract-template.azuretasks.json` until GAP-067 is fixed. Read every target in full and never repeat an identical failed command.
 6. **Apply Deterministic Conflict Precedence**:
    - Resolve competing instructions strictly in this order:
      1. Explicit user safety/scope constraints in the active prompt
@@ -58,7 +58,7 @@ Every AI coding session (VS Code GitHub Copilot, Claude Code, OpenAI Codex, Gemi
      6. General model defaults
 7. **Delegate Isolated Subagents Properly**:
    - **EGM Goldfish Rule**: Never simulate a Goldfish review inline in the main **Elephant** conversation. Spawn fresh, read-only subagents with **zero parent conversation history** (`omitClaudeMd: true` in Claude; `include-custom-instructions: false` in Copilot; `fork_turns: "none"` in Codex). If subagent spawning is unavailable in the host harness, halt and report rather than faking isolation.
-   - **Gravitas Conditional Specialists Rule**: Spawn `gravitas-investigator` (high-uncertainty recon), `gravitas-impact-auditor` (public API / fan-out `>5` blast radius), `gravitas-test-adversary` (boundary/injection edge cases via `gravitas edge-cases`), and `gravitas-verifier` (independent adversarial `VERDICT: PASS|FAIL` completion gate) when `gravitas decide` or task risk calls for them.
+   - **Gravitas Conditional Specialists Rule**: Spawn `gravitas-investigator` for high-uncertainty recon, `gravitas-impact-auditor` when the task has material caller/fan-out impact under the configured policy, and `gravitas-test-adversary` for boundary/injection edge cases. Do not infer a fixed threshold from this catalog when the current guide and policy disagree; reconcile the configured trigger first. and `gravitas-verifier` (independent adversarial `VERDICT: PASS|FAIL` completion gate) when `gravitas decide` or task risk calls for them.
    - **ECC Specialist Rule**: Dispatch parallel read-only reviewers (`code-reviewer`, `typescript-reviewer`, `react-reviewer`, `database-reviewer`, `security-reviewer`, `silent-failure-hunter`) for multi-dimension diff verification (`/orch-review`).
 8. **Verify Incrementally with Tamper-Evident Proof & Report Transparently**:
    - Run the smallest targeted verification command (`npm --prefix new-app run typecheck`, targeted `vitest run`, `./scripts/ai-env/gravitas validator`, `./scripts/ai-env/ecc doctor`, or `./scripts/ai-env/agentshield scan`) and state in the final summary exactly which skills, agents, and commands were loaded and executed.
@@ -95,10 +95,10 @@ The three repositories are **strictly orthogonal lifecycle layers** that compose
 1. **Stage 1 — Pre-Code Spec Authoring & Zero-Context Goldfish Verification (`EGM v0.1.1`)**:
    - Run `/egm-brainstorm` (`egm-brainstorm`) -> `/egm-draft` (`egm-draft`) -> `/egm-review` (`egm-review` + 8 isolated Goldfish personas) -> `/egm-resolve` (`egm-resolve`) to settle `DEC-001..DEC-014` trade-offs with explicit human decisions and author a zero-ambiguity spec in `docs/egm-artifacts/` aligned with [SSOT.md](../SSOT.md).
 2. **Stage 2 — Deterministic Execution Contract, Ceremony Policy & High-Stakes Gate (`Gravitas v4.0.0`)**:
-   - Invoke `/gravitas-contract` (`gravitas` skill) to run zero-LLM `./scripts/ai-env/gravitas decide --signals '...'` and `./scripts/ai-env/gravitas context --root new-app --changed ... --depth dependency`, compiling the EGM spec's `Target Scope & File Boundary` into an explicit `contract.json` (`mode`, `allowed_write_scope`, `AC-001..`, `VAL-001..` modeled on `.gravitas-core/contract-template.azuretasks.json`).
+   - Invoke `/gravitas-contract` to run `gravitas decide/context` and compile an explicit schema-valid `contract.json`. Do not model it on the currently invalid `.gravitas-core/contract-template.azuretasks.json`; correct GAP-067 first.
    - If the work touches credentials (`DEC-002`), SQLite/Postgres schemas (`DEC-003`), or CI/CD, load `gravitas-highstakes` (`/gravitas-highstakes`) + `gravitas-impact-auditor` to produce a blast-radius map, dry-run plan, rollback script, and explicit human checkpoint before any mutation.
 3. **Stage 3 — Stack-Native Domain, Persistence & UI Implementation (`ECC v2.2.3`)**:
-   - Load only the `1–3` domain skills required for the active slice—for example, `hexagonal-architecture` + `postgres-patterns` / `database-migrations` + `react-patterns` + `tdd-workflow` (`tdd-guide`)—while Gravitas's 6 invariants enforce Read-Before-Write, `allowed_write_scope` containment, and anti-exact-retry (`gravitas resolve-failure`).
+   - Load only the `1–3` domain skills required for the active slice—for example, `hexagonal-architecture` + `postgres-patterns` / `database-migrations` + `react-patterns` + `tdd-workflow` (`tdd-guide`)—while the task contract prescribes Read-Before-Write, exact scope, and anti-exact-retry; containment remains manual/CLI-assisted until a native host interceptor is mounted.
 4. **Stage 4 — Adversarial Boundary Testing & Security Review (`ECC` + `Gravitas`)**:
    - Generate deterministic boundary/injection seeds via `./scripts/ai-env/gravitas edge-cases --seeds '...'` (`gravitas-test-adversary`), run `/security-review` (`security-review` + `security-reviewer`), and execute `/orch-review` (`typescript-reviewer`, `react-reviewer`, `database-reviewer`, `silent-failure-hunter`).
 5. **Stage 5 — Tamper-Evident Completion Proof & Spec-to-Code Drift Check (`Gravitas` + `EGM`)**:
@@ -319,9 +319,9 @@ Both Gravitas skills originate from **`udaysharmadev/Gravitas` (`v4.0.0`, commit
 #### 1. `gravitas` — Adaptive Planning Policy, Scoped Execution Contracts & Hash-Chained Evidence
 - **Skill Name**: `gravitas`
 - **Source Repository**: `udaysharmadev/Gravitas` (`v4.0.0` @ `e0d22cd4f7639b1af3899bc3e70d314b2ae6339a`, MIT License — Research Preview)
-- **Purpose**: Bridges approved specifications and code execution by enforcing deterministic ceremony sizing, explicit write-scope contracts, content-hashed Read-Before-Write grounding, anti-exact-retry failure discipline, and SHA-256 hash-chained owned validator evidence before any task claims completion.
+- **Purpose**: Defines ceremony-sizing, explicit write-scope, Read-Before-Write, anti-exact-retry, and validator-evidence practices. In the checked Copilot/Claude host, these are policy/CLI-assisted rather than automatically enforced.
 - **What It Does**:
-  - Enforces the **6 Gravitas Core Invariants**: (1) Ground before mutating (read target files in full before writing), (2) Stay strictly inside `allowed_write_scope`, (3) Completion requires fresh owned validator `PASS` (`timestamp > last_write_time`) recorded in the tamper-evident evidence ledger, (4) Never exact-retry a failed action without root-cause diagnosis (`gravitas resolve-failure`), (5) Satisfy every declared `AC-*` and `VAL-*` criterion in `contract.json`, and (6) Explicitly declare `UNVERIFIABLE` items rather than guessing.
+  - Prescribes the six Gravitas invariants as an execution contract. Their automatic enforcement depends on a native host interceptor; the checked Copilot/Claude settings do not mount one. Use explicit scope, reads, CLI evidence, and human command approval.
   - Bundles `PROMPT-TEMPLATE.md`, `SESSION_FAILURES.md`, **7 reference guides** (`references/adaptive-policy.md`, `context-budget.md`, `delegation.md`, `failure-recovery.md`, `task-contract.md`, `tools.md`, `verification.md`), **9 deep-dive resources** (`resources/agentic-eval.md`, `architecture-audit.md`, `context-retrieval.md`, `debugging-playbook.md`, `execution-plan.md`, `implementation-discipline.md`, `multi-agent-orchestration.md`, `refactor-discipline.md`, `verification-checklist.md`), and **5 standalone Python helpers** (`scripts/verify.py`, `scope_guard.py`, `session_logger.py`, `validate_contract.py`, `context_metrics.py`).
 - **When to Use It**:
   - Multi-file feature implementations, bug fixes requiring reproduction-first discipline (`gravitas repro`), refactors across dependent modules (`new-app/src/{domain,application,infrastructure,presentation}`), or any task requiring auditable `AC-*` / `VAL-*` completion proof.
@@ -336,7 +336,7 @@ Both Gravitas skills originate from **`udaysharmadev/Gravitas` (`v4.0.0`, commit
   - **Claude Code**: `/gravitas-decide`, `/gravitas-context`, `/gravitas-validators`, `/gravitas-verify` (`.claude/commands/gravitas-*.md`).
   - **Terminal CLI**: `./scripts/ai-env/gravitas <decide|context|validators|validator|repro|resolve-failure|edge-cases|verify|summarize|explain>` (see [COMMANDS_AND_HOOKS_REFERENCE.md](./COMMANDS_AND_HOOKS_REFERENCE.md)).
 - **Inputs and Outputs**:
-  - **Inputs**: Task objective, complexity signal JSON (`--signals`), changed file paths (`--changed`), and a task contract JSON modeled on `.gravitas-core/contract-template.azuretasks.json` (`mode`, `allowed_write_scope`, `acceptance_criteria`, `validators`).
+  - **Inputs**: task objective, supported `--signals`, changed file paths, and a contract created/validated against `contract.json`. The AzureTasks template is an invalid draft until GAP-067 is fixed.
   - **Outputs**: Deterministic policy record (`planning`, `context_depth`, `verification_depth`, `delegation`, `reason_codes`), ranked AST/import context pack (`repo-index.json`), validator escalation plan (`targeted -> impact -> suite -> full`), and SHA-256 hash-chained session ledger (`evidence.jsonl` + external anchor in `.tools/gravitas-anchors/`).
 - **Related Skills**:
   - `gravitas-highstakes` (adds dry-run + rollback + human confirmation checkpoint), `egm-draft` / `egm-review` (upstream spec authoring), `egm-drift-report` (post-implementation spec alignment), `tdd-workflow`, `verification-loop`, `delivery-gate`, `hexagonal-architecture`.
@@ -348,7 +348,7 @@ Both Gravitas skills originate from **`udaysharmadev/Gravitas` (`v4.0.0`, commit
 #### 2. `gravitas-highstakes` — Mandatory Blast-Radius, Dry-Run & Rollback Gate for Sensitive Operations
 - **Skill Name**: `gravitas-highstakes`
 - **Source Repository**: `udaysharmadev/Gravitas` (`v4.0.0` @ `e0d22cd4f7639b1af3899bc3e70d314b2ae6339a`, MIT License — Research Preview)
-- **Purpose**: Enforces a hard safety protocol—blast-radius mapping, non-destructive dry-run rehearsal, explicit rollback runbook, and mandatory human checkpoint—before mutating authentication, credentials, database schemas/migrations, CI/CD pipelines, deployment configs, or destructive state.
+- **Purpose**: Prescribes a hard safety protocol—blast-radius mapping, dry-run rehearsal, rollback, and human confirmation—for auth, credential, DB, CI, deployment, or destructive work. It is not automatically enforced without a mounted host gate.
 - **What It Does**:
   - Escalates Gravitas planning policy to `planning: "deep"`, `context_depth: "subsystem"`, `verification_depth: "full"` (overriding any `trivial` fast-path signal in `gravitas decide`).
   - Requires enumerating every affected caller, config consumer, schema table, and `SSOT.md` (`DEC-001..DEC-014`) invariant; preparing reversible migration/rollback commands; pausing for explicit operator confirmation before executing writes; and running full post-change verification.
@@ -359,7 +359,7 @@ Both Gravitas skills originate from **`udaysharmadev/Gravitas` (`v4.0.0`, commit
 - **Required Dependencies**:
   - `.gravitas-core/skills/gravitas/SKILL.md` (base contract invariants), `.gravitas-core/agents/impact-auditor.md` (`gravitas-impact-auditor`), `./scripts/ai-env/gravitas`, and [SSOT.md](../SSOT.md).
 - **How It Is Activated**:
-  - Explicitly via `/gravitas-highstakes` or automatically whenever `gravitas decide --signals` includes `"security": true`, `"auth": true`, `"migration": true`, `"destructive": true`, or `"broad_fanout": true`.
+  - Explicitly invoke `/gravitas-highstakes` for the listed signals. `gravitas decide` can recommend deep planning, but it does not automatically mount an unregistered host hook in this repository.
 - **How to Invoke It**:
   - **VS Code Copilot**: `/gravitas-highstakes <proposed auth, DB, secret, or CI change>` (`.github/prompts/gravitas-highstakes.prompt.md`).
   - **Claude Code**: `/gravitas-highstakes <proposed auth, DB, secret, or CI change>` (`.claude/commands/gravitas-highstakes.md`).
@@ -439,7 +439,7 @@ All `255` ECC skills originate from `affaan-m/ECC` (`v2.2.3`, commit `4adeee6732
 | 28 | `eval-harness` | Eval-Driven Development (EDD) capability & regression graders (`pass@k`, `pass^k`) | On-demand | Node/Vitest test runner | Probabilistic LLM evals require multiple trials (`k>=3`) |
 | 29 | `git-workflow` | Branch hygiene, atomic commits, safe rebasing, conflict triage, and PR sizing | On-demand; `/pr` | `git`, `gh` | Never force-push protected branches or use `--no-verify` |
 | 30 | `growth-log` | Appends recurring debugging lessons and engineering insights to a structured log | On-demand | `.ecc-memory` or local markdown | Never record PII, PATs, or employee roster data |
-| 31 | `hookify-rules` | Authors project-local `.claude/hookify.*.local.md` regex/event prevention guardrails | `/hookify`, `/hookify-list`, `/hookify-configure`, `/hookify-help` | `hookify-runtime.js` (Claude) | Enforced automatically in Claude Code only (not Copilot) |
+| 31 | `hookify-rules` | Authors project-local `.claude/hookify.*.local.md` guardrails | `/hookify`, `/hookify-list`, `/hookify-configure`, `/hookify-help` | `hookify-runtime.js` (Claude) | Script exists, but automatic enforcement is inactive until hook registration is restored; Copilot does not run Claude hooks. |
 | 32 | `inherit-legacy-style` | Matches surrounding naming, module layout, and conventions during brownfield edits | On-demand | `new-app/src/` inspection | Do not copy legacy anti-patterns flagged in `CURRENT_STATE_AUDIT.md` |
 | 33 | `intent-driven-development` | Extracts explicit invariants, non-goals, and acceptance criteria before design/coding | On-demand; pairs with `/egm-brainstorm` | `SSOT.md` | Complements (does not replace) `SSOT.md` `REQ-*` IDs |
 | 34 | `iterative-retrieval` | 4-stage progressive context retrieval (`broad -> evaluate -> narrow -> synthesize`) for subagents | On-demand during exploration | `grep`, `glob`, `view` | Cap at <=3 retrieval cycles to bound latency |
@@ -457,7 +457,7 @@ All `255` ECC skills originate from `affaan-m/ECC` (`v2.2.3`, commit `4adeee6732
 | 46 | `skill-scout` | Identifies missing skill coverage from repository dependencies and commit history | On-demand | `package.json`, `git log` | Recommends candidates from the 73 excluded skills or custom skills |
 | 47 | `skill-stocktake` | Audits installed skills for overlap, staleness, and context-window overhead | `/skill-health` | `.github/skills/`, `.egm/skills/` | Read-only audit unless re-running `ecc-install` |
 | 48 | `story-lifecycle` | Traces user journeys (`J01–J14`) from acceptance criteria through TDD to PR evidence | On-demand | `SSOT.md` traceability matrix | Must reference `REQ`/`J`/`S`/`E`/`W` IDs |
-| 49 | `strategic-compact` | Advises manual `/compact` at clean phase boundaries (`160K`/`250K` tokens or `50` tool calls) | Automatic via `suggest-compact.js` (Claude) or manual | Session files / `docs/egm-artifacts/` | Write active plans to disk before compacting |
+| 49 | `strategic-compact` | Advises `/compact` at clean phase boundaries | Manual/policy use now; automatic `suggest-compact.js` requires hook re-registration | Session files / `docs/egm-artifacts/` | Persist plans/contracts before compacting |
 | 50 | `tdd-workflow` | Strict `RED -> GREEN -> REFACTOR` workflow enforcing Arrange-Act-Assert and `>=80%` coverage | `/tdd`, `/test-coverage` | `vitest`, `@vitest/coverage-v8`, `tdd-guide` | Gated on `docs/README.md` approval before editing `new-app/` |
 | 51 | `ui-canvas` | Interactive browser canvas for iterating on screen wireframes, states, and component layouts | `/ui-canvas`, `./scripts/ai-env/ecc-ui-canvas` | Node.js >=18, local browser | Local design aid; align outputs with `SSOT.md` `S01–S13` |
 | 52 | `verification-loop` | 6-phase post-change verification (`build`, `typecheck`, `lint`, `test+coverage`, `security`, `diff`) | `/quality-gate` | `npm --prefix new-app` scripts | Run targeted checks first, full loop before completion |
@@ -467,7 +467,7 @@ All `255` ECC skills originate from `affaan-m/ECC` (`v2.2.3`, commit `4adeee6732
 > Once implementation work on `new-app/` is authorized (e.g., Work Package `W03` immutable plan execution), load `.github/skills/tdd-workflow/SKILL.md` and `.github/skills/verification-loop/SKILL.md`:
 > 1. **RED**: Add failing Vitest unit/adversarial cases in `new-app/tests/` covering `before-dispatch` policy block, `accepted-verified`, `accepted-unverified`, `uncertain` non-replay reconciliation, and duplicate-submission idempotency (`npx --prefix new-app vitest run tests/adversarial`).
 > 2. **GREEN & REFACTOR**: Implement minimal domain/use-case code in `new-app/src/domain/` and `new-app/src/application/`.
-> 3. **E2E & Gate (`/quality-gate`)**: Verify operator journeys in Playwright (`npm --prefix new-app run test:playwright`) using accessible role/label locators (`e2e-testing`), then run `npm --prefix new-app run typecheck && npm --prefix new-app run typecheck:tests && npm --prefix new-app run lint && npm --prefix new-app run test:coverage`.
+> 3. **E2E & Gate (`/quality-gate`)**: First satisfy GAP-058–061 with disposable CWD/DB, provider mocks, scheduler/write pause, no server reuse, and report cleanup. Then run the admitted focused/static commands and an explicitly isolated acceptance Playwright config. Default `test:playwright` and `test:coverage` are blocked as current release evidence.
 
 ---
 
@@ -620,7 +620,7 @@ All `255` ECC skills originate from `affaan-m/ECC` (`v2.2.3`, commit `4adeee6732
 | 2 | `defi-amm-security` | Audits smart-contract AMM reentrancy, flash-loan manipulation, slippage, and oracles | On-demand | Solidity/EVM codebase | Not applicable to `AzureTasks` |
 | 3 | `django-security` | Audits Django CSRF, XSS, `ALLOWED_HOSTS`, HSTS, SQLi, and DRF object permissions | On-demand | Python/Django | Reference only in `AzureTasks` |
 | 4 | `evm-token-decimals` | Prevents ERC-20 `6` vs `18` decimal precision loss and rounding exploits | On-demand | EVM codebase | Not applicable to `AzureTasks` |
-| 5 | `gateguard` | Pre-execution blast-radius & fact-forcing gate before mutating sensitive/unsearched files | Automatic via Claude `PreToolUse` hook; manual in Copilot | `gateguard-fact-force.js` | **Core `AzureTasks` safety guardrail** |
+| 5 | `gateguard` | Pre-execution fact/blast-radius workflow | Manual/policy-assisted in current Copilot/Claude state; automatic only after hooks are restored | `gateguard-fact-force.js` | Script exists, but zero Claude hooks are currently registered. |
 | 6 | `healthcare-cdss-patterns` | Deterministic clinical decision rule safety, provenance citations, override logging | On-demand | `healthcare-reviewer` agent | Specialized healthcare domain |
 | 7 | `healthcare-emr-patterns` | HL7/FHIR interoperability, patient-matching safety, immutable clinical audit logs | On-demand | `healthcare-reviewer` agent | Specialized healthcare domain |
 | 8 | `healthcare-eval-harness` | Clinical hallucination, contraindication, and safety-boundary evaluation suites | On-demand | Eval runner | Specialized healthcare domain |
@@ -672,7 +672,7 @@ All `255` ECC skills originate from `affaan-m/ECC` (`v2.2.3`, commit `4adeee6732
 | 18 | `terminal-ops` | `tmux`, `pm2`, port/process inspection, and non-login macOS `PATH` troubleshooting | `/pm2` | `tmux` / `lsof` / `ps` | Kill processes only by explicit `<PID>`, never `pkill`/`killall` |
 | 19 | `token-card` | Renders a compact visual summary card of session token usage and cache efficiency | `/token-card` | Session metrics store | Requires recorded session usage data |
 | 20 | `unified-notifications-ops` | Scoped, deduplicated operator alert routing without notification storms | On-demand | `SSOT.md` scoped notifications | Align with `SSOT.md` local notification design |
-| 21 | `workspace-surface-audit` | Audits all active `.github/`, `.claude/`, `.agents/`, `.egm/`, and `.vscode/` surfaces | On-demand | `node scripts/ai-env/verify-integration.mjs` | Read-only workspace config audit |
+| 21 | `workspace-surface-audit` | Audits active AI-environment surfaces | On-demand | static checks first; `verify-integration.mjs` only in a disposable copy | The verifier writes/removes state and is not read-only |
 
 ---
 
@@ -757,7 +757,7 @@ All `255` ECC skills originate from `affaan-m/ECC` (`v2.2.3`, commit `4adeee6732
 | 6 | `module-regression` | `documentation-test-regression` (`skill-module-regression`) | Designs targeted regression suites protecting module contracts during incremental refactors | `/tdd`, `/test-coverage` | `vitest` (`new-app`) | Gated by `docs/README.md` before editing `new-app/tests/` |
 | 7 | `test-collaboration` | `documentation-test-regression` (`skill-test-collaboration`) | Aligns unit, contract, adversarial, and E2E tests across hexagonal seam boundaries without over-mocking | `/tdd`, `/test-coverage` | `vitest`, `@playwright/test`, `tdd-guide` | Prefer real domain objects + fake outbound ports over deep mocks |
 | 8 | `dmux-workflows` | `orchestration` (`skill-dmux-workflows`) | Coordinates multi-pane `dmux`/`tmux` parallel agent sessions and worktree handoffs | `./scripts/ai-env/ecc session-inspect` | `dmux` / `tmux` CLI | Optional terminal multiplexer workflow |
-| 9 | `config-health` | `config-health` (`skill-config-health`) | Diagnoses drift, broken symlinks, hook wiring, and schema validity across `.github/` & `.claude/` | `./scripts/ai-env/ecc doctor` | `node scripts/ai-env/verify-integration.mjs` | Use `./scripts/ai-env/ecc repair` only on ECC-managed targets |
+| 9 | `config-health` | `config-health` (`skill-config-health`) | Diagnoses drift, links, hook registration, and schema validity | `ecc doctor` plus static checks | `verify-integration.mjs` only in an approved disposable copy | The verifier mutates/cleans state; `ecc repair` is separately scoped to ECC-managed targets |
 
 ---
 
@@ -816,7 +816,7 @@ To keep the `AzureTasks` skill index focused on software engineering, architectu
   - `4` Gravitas v4 conditional specialist profiles in `.gravitas-core/copilot-agents/gravitas-{investigator,verifier,impact-auditor,test-adversary}.agent.md` (`tools: [read, search]` + `## Prompt Defense Baseline`), discovered automatically via `.vscode/settings.json` (`".gravitas-core/copilot-agents": true`).
 - **Claude Code (`86` agent files in `.claude/agents/*.md`)**:
   - `72` ECC agents retaining native `model: opus | sonnet | haiku` (`4` `opus`, `62` `sonnet`, `6` `haiku`), explicit `tools` allowlists, and `## Prompt Defense Baseline`.
-  - `10` EGM adapters (`egm-*.md`) inheriting the active host model (`model: inherit`), locking the 8 Goldfish reviewers to `tools: [Read, Grep, Glob]` and **`omitClaudeMd: true`** (verified zero-instruction-leakage isolation), while granting `egm-synthesizer` `[Agent, Read, Grep, Glob, Write]` and `egm-bootstrap-orchestrator` `[Agent, Read, Grep, Glob, Write]`.
+  - `10` EGM adapters (`egm-*.md`) use `model: inherit`; the 8 reviewer files configure `tools: [Read, Grep, Glob]` and `omitClaudeMd: true`, while the two writable coordinators do not share that isolation configuration. Runtime zero-instruction-leakage remains host-dependent and was not directly re-probed by this audit.
   - `4` Gravitas v4 specialist adapters (`gravitas-{investigator,verifier,impact-auditor,test-adversary}.md`, `model: sonnet` + `## Prompt Defense Baseline`), restricting `gravitas-investigator`, `gravitas-impact-auditor`, and `gravitas-test-adversary` strictly to `Read, Grep, Glob` and granting `gravitas-verifier` `Read, Grep, Glob, Bash` (read + test/lint execution only, zero file-write tools).
 
 ---
@@ -869,7 +869,7 @@ All `4` Gravitas v4 specialists originate from **`udaysharmadev/Gravitas` (`v4.0
 - **Dependencies**: `.gravitas-core/skills/gravitas/references/verification.md`, `./scripts/ai-env/gravitas validator`, `./scripts/ai-env/gravitas verify`, `npm --prefix new-app` test/typecheck/lint scripts.
 - **Required Context**: Active `contract.json` (`objective`, `allowed_write_scope`, `AC-*`, `VAL-*`), `git diff`, and session evidence directory (if active).
 - **Related Agents & Collaboration**: Complements ECC `code-reviewer`, `silent-failure-hunter`, and EGM `egm-codebase-details`; runs as the final execution-layer gate immediately before EGM `/egm-drift-report`.
-- **Usage Example in `AzureTasks`**: Invoke `/gravitas-verify` (`gravitas-verifier`) after implementing a `new-app/src/application/` use-case to confirm `npm --prefix new-app run typecheck`, `lint`, and `vitest run` all pass freshly after the last file edit and zero edits leaked outside `allowed_write_scope`.
+- **Usage Example in `AzureTasks`**: After implementation approval, use a schema-valid session and its approved command manifest. Run static checks and only fixture-safe focused tests; default package-wide Vitest remains blocked by GAP-058–060 until private-state isolation is fixed. Verify allowed-path and fresh-evidence conditions separately.
 
 #### 3. `gravitas-impact-auditor`
 - **Canonical / Harness Files**: `.gravitas-core/agents/impact-auditor.md` | `.gravitas-core/copilot-agents/gravitas-impact-auditor.agent.md` | `.claude/agents/gravitas-impact-auditor.md`
@@ -927,7 +927,7 @@ Every ECC agent exists at **both** `.github/agents/<name>.md` (VS Code Copilot) 
 | 10 | `security-reviewer` (`security-reviewer.md`) | `sonnet`<br>`Read, Grep, Glob, Bash` | Audits OWASP Top 10, secrets, SQL/command injection, XSS, SSRF, CORS, authz, and race conditions | `security-review`, `web-perimeter-owasp-2025-audit`, `gateguard` | Invoked by `/security-review` and auto-triggered in `/orch-review` when auth/SQL/fs/env paths change. |
 | 11 | `silent-failure-hunter` (`silent-failure-hunter.md`) | `sonnet`<br>`Read, Grep, Glob, Bash` | Hunts empty `catch` blocks, swallowed promises, misleading fallback zeroes, and lost error context | `error-handling`, `santa-method` | **Critical for `AzureTasks`** (`SSOT.md` Sec 2.10: never mask unknown/failed Azure reads as `0` tasks). |
 | 12 | `tdd-guide` (`tdd-guide.md`) | `sonnet`<br>`Read, Write, Edit, Bash, Grep` | Enforces strict `RED -> GREEN -> REFACTOR`, Arrange-Act-Assert tests, and `>=80%` branch/line coverage | `tdd-workflow`, `react-testing`, `test-collaboration` | Invoked by `/tdd`, `/test-coverage`, `/prp-implement`. Gated on `docs/README.md` phase boundary. |
-| 13 | `e2e-runner` (`e2e-runner.md`) | `sonnet`<br>`Read, Write, Edit, Bash, Grep, Glob` | Authors, runs, and debugs Playwright E2E journeys, captures traces/screenshots, quarantines flakes | `e2e-testing`, `browser-qa` | Runs `npm --prefix new-app run test:playwright` for critical operator journeys `J01–J14`. |
+| 13 | `e2e-runner` (`e2e-runner.md`) | `sonnet`<br>`Read, Write, Edit, Bash, Grep, Glob` | Authors and classifies Playwright journeys and safe fixtures | `e2e-testing`, `browser-qa` | Default `test:playwright` is blocked by GAP-059; require disposable CWD/DB, mock providers, writes/scheduler pause, no server reuse, and report cleanup. |
 | 14 | `pr-test-analyzer` (`pr-test-analyzer.md`) | `sonnet`<br>`Read, Grep, Glob, Bash` | Audits PR diffs for missing behavioral edge cases, boundary tests, and assertion quality (1–10 criticality) | `tdd-workflow`, `module-regression` | Dispatched in parallel during `/review-pr` to verify reconciliation & policy-block test coverage. |
 | 15 | `build-error-resolver` (`build-error-resolver.md`) | `sonnet`<br>`Read, Write, Edit, Bash, Grep, Glob` | Minimal-diff surgical fixer for `tsc`, ESLint, ESM import, and bundler errors (no refactoring/feature creep) | `typescript-patterns`, `vite-patterns` | Invoked by `/build-fix`. Example: Resolve `npm --prefix new-app run typecheck:tests` errors once authorized. |
 | 16 | `refactor-cleaner` (`refactor-cleaner.md`) | `sonnet`<br>`Read, Write, Edit, Bash, Grep, Glob` | Safely identifies and removes dead exports, unused files, and stale dependencies with test verification | `orch-refine-code`, `plankton-code-quality` | Invoked by `/refactor` and `/refactor-clean`; categorizes `SAFE` / `CAREFUL` / `RISKY`. |

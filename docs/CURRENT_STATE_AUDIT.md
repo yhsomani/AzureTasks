@@ -8,9 +8,20 @@
 | Scope | Read-only repository, script, workflow, and UI-to-API inspection |
 | Status | Evidence baseline, not an implementation or production certification |
 
+> **Revision-bound update (2026-11-29):** the repository has advanced to `6d9d73994fb7f5d8a4265ae7aa053760a881e104`, with pre-existing modified and untracked runtime/test/CI files. The assessment below at `e3c276cc...` is therefore preserved as a frozen evidence slice, not a current-state certification. The new static audit is summarized below and fully recorded in [PROJECT_GAP_REGISTER.md](./PROJECT_GAP_REGISTER.md) and [PROJECT_SYSTEM_MAP.md](./PROJECT_SYSTEM_MAP.md).
+
+### 1.0 Current static reassessment summary
+
+- Scope: 127 source files, 144 test files, 23 app scripts, all maintained/archive docs, schemas/migrations, package/test/tool/CI/deployment assets, and the AI-agent environment.
+- Evidence: source/configuration/doc inspection plus read-only git metadata only. No `.env`, database rows, `people.json`, journals, live provider calls, or persisted automation were used.
+- Critical findings include non-wired stored-plan composition, non-atomic/replayable plan execution, non-durable accepted writes, missing tenant isolation, unsafe migration/dual persistence, conditional OIDC/origin authorization risks, private-state-dependent default tests, disabled AI hooks, and non-enforced Gravitas containment.
+- Product/document authority issues include stale evidence revision claims, unresolved DEC-002/003/007/011 assumptions written as detailed target behavior, a credential-restore contradiction, and repeated SSOT contracts without clear supersession.
+- `CURRENT_STATE_AUDIT.md` is an evidence summary. Detailed issue authority is [PROJECT_GAP_REGISTER.md](./PROJECT_GAP_REGISTER.md); implementation status remains `Not started` or `Blocked`.
+- Builds, typechecks, lint, tests, Playwright, E2E, database checks, and provider checks were not executed: the separately required safety-classified command-manifest approval was unavailable. Their absence is an explicit verification limitation, not a PASS claim.
+
 ## 1. Audit method and limits
 
-The assessment inspected the source at the baseline SHA above, application composition, frontend workspaces and routes, HTTP routes, persistence schemas, security middleware, tests/CI configuration, package scripts, standalone scripts, workflow/deployment assets, and maintained documentation. The application source/configuration in the current worktree has no changes from the checked-out HEAD; existing and current worktree edits are documentation-only. The assistant shell does not have `npm`, so builds/tests were not run. Private credential values, employee records, database contents, live Azure DevOps/GitHub, persisted automation, deployments, and live tenants were not inspected or exercised.
+The original assessment inspected the source at the baseline SHA above, application composition, frontend workspaces and routes, HTTP routes, persistence schemas, security middleware, tests/CI configuration, package scripts, standalone scripts, workflow/deployment assets, and maintained documentation. That original sentence must be read only for its exact frozen baseline. The new worktree is not claimed clean or implementation-unchanged. Private credential values, employee records, database contents, live Azure DevOps/GitHub, persisted automation, deployments, and live tenants were not inspected or exercised.
 
 This audit distinguishes three evidence classes:
 

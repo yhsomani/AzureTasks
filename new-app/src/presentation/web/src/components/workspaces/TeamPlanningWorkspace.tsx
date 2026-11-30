@@ -332,7 +332,6 @@ export function TeamPlanningWorkspace({
                     <div className="flex items-center justify-between w-full gap-2">
                       <label
                         className="flex items-center justify-center min-w-[44px] min-h-[44px] cursor-pointer"
-                        onClick={(e) => e.stopPropagation()}
                       >
                         <input
                           type="checkbox"

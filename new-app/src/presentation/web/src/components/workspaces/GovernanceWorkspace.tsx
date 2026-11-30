@@ -240,7 +240,6 @@ export function GovernanceWorkspace({
             {journalEntries.map((entry) => (
               <div
                 key={entry.id}
-                onClick={() => setSelectedEntry(entry)}
                 className="p-3.5 hover:bg-surface-base cursor-pointer transition-colors flex items-center justify-between"
               >
                 <div className="space-y-1">

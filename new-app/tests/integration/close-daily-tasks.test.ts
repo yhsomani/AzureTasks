@@ -27,6 +27,11 @@ describe('CloseDailyTasksUseCase', () => {
     maxRetries: 3,
     initialRetryDelayMs: 100,
     githubUserSuffix: '_bflghec',
+    tenantLifecycleMapping: {
+      create: { toState: 'New' },
+      activate: { fromStates: ['New'], toState: 'Active' },
+      close: { fromStates: ['Active'], toState: 'Closed', setRemainingWorkToZero: true },
+    },
     people: [
       {
         key: 'alex_dev',
@@ -34,6 +39,7 @@ describe('CloseDailyTasksUseCase', () => {
         assignedTo: 'alex.developer@example.com',
         role: 'Dev On-Role',
         enabled: true,
+        autoCloseEnabled: true,
       },
       {
         key: 'sam_lead',
@@ -41,6 +47,7 @@ describe('CloseDailyTasksUseCase', () => {
         assignedTo: 'sam.lead@example.com',
         role: 'SDM',
         enabled: true,
+        autoCloseEnabled: true,
       },
     ],
   };
@@ -57,7 +64,13 @@ describe('CloseDailyTasksUseCase', () => {
       discoverLatestTasksForPeople: vi.fn(),
       getExistingTasksForPerson: vi.fn(),
       findCandidateTasks: vi.fn(),
-      getWorkItem: vi.fn(),
+      getWorkItem: vi.fn(async (id: number) => {
+        const lastCall = (mockWorkItemRepo.findCandidateTasks as any).mock.results.at(-1);
+        const candidates = lastCall ? await lastCall.value : [];
+        const item = candidates.find((candidate: any) => candidate.id === id);
+        if (!item) throw new Error(`Fixture work item #${id} not found`);
+        return item;
+      }),
       createWorkItemWithReconciliation: vi.fn(),
       copyRelations: vi.fn(),
       patchWorkItem: vi.fn().mockResolvedValue({ id: 12345 }),
@@ -98,6 +111,7 @@ describe('CloseDailyTasksUseCase', () => {
     (mockWorkItemRepo.findCandidateTasks as any).mockResolvedValue([
       {
         id: 8001,
+        rev: 1,
         fields: {
           'System.Title': 'Unrelated_Project | 15 Oct',
           'System.AssignedTo': 'alex.developer@example.com',
@@ -124,6 +138,7 @@ describe('CloseDailyTasksUseCase', () => {
     const candidateTasks = [
       {
         id: 5001,
+        rev: 1,
         fields: {
           'System.Id': 5001,
           'System.Title': '3in1_PWA_MyAccount | 15-10-2026',
@@ -173,6 +188,7 @@ describe('CloseDailyTasksUseCase', () => {
 
     // Verify atomic patch operations
     const opMap = new Map(ops.map((o: any) => [o.path, o.value]));
+    expect(ops[0]).toEqual({ op: 'test', path: '/rev', value: 1 });
     expect(opMap.get('/fields/Microsoft.VSTS.Scheduling.RemainingWork')).toBe(0);
     expect(opMap.has('/fields/Microsoft.VSTS.Scheduling.CompletedWork')).toBe(false);
     expect(opMap.has('/fields/Custom.ActualStartdate')).toBe(false);
@@ -190,6 +206,7 @@ describe('CloseDailyTasksUseCase', () => {
     const candidateTasks = [
       {
         id: 5002,
+        rev: 1,
         fields: {
           'System.Id': 5002,
           'System.Title': '3in1_PWA_MyAccount | 15-10-2026',
@@ -228,6 +245,7 @@ describe('CloseDailyTasksUseCase', () => {
   it('sets remaining work to 0 while preserving unknown completed hours', async () => {
     (mockWorkItemRepo.findCandidateTasks as any).mockResolvedValue([{
       id: 5022,
+      rev: 1,
       fields: {
         'System.Title': '3in1_PWA_MyAccount | 15 Oct 2026',
         'System.AssignedTo': 'alex.developer@example.com',
@@ -250,6 +268,7 @@ describe('CloseDailyTasksUseCase', () => {
     const candidateTasks = [
       {
         id: 5003,
+        rev: 1,
         fields: {
           'System.Id': 5003,
           'System.Title': '3in1_PWA_MyAccount | Oct 15',
@@ -282,6 +301,7 @@ describe('CloseDailyTasksUseCase', () => {
     const candidateTasks = [
       {
         id: 5010,
+        rev: 1,
         fields: {
           'System.Id': 5010,
           'System.Title': '3in1_PWA_MyAccount | Oct 15',
@@ -292,6 +312,7 @@ describe('CloseDailyTasksUseCase', () => {
       },
       {
         id: 5011,
+        rev: 1,
         fields: {
           'System.Id': 5011,
           'System.Title': '3in1_PWA_MyAccount | Oct 15',
@@ -327,11 +348,12 @@ describe('CloseDailyTasksUseCase', () => {
     const candidateTasks = [
       {
         id: 5004,
+        rev: 1,
         fields: {
           'System.Id': 5004,
           'System.Title': '3in1_PWA_MyAccount | 15-10-2026',
           'System.AssignedTo': 'alex.developer@example.com',
-          'System.State': 'New',
+          'System.State': 'Active',
           'Custom.PlannedStartdate': '2026-10-15T04:00:00.000Z',
         },
       },
@@ -409,6 +431,7 @@ describe('CloseDailyTasksUseCase', () => {
     const candidateTasks = [
       {
         id: 5005,
+        rev: 1,
         fields: {
           'System.Id': 5005,
           'System.Title': '3in1_PWA_MyAccount | Oct 15',
@@ -452,6 +475,7 @@ describe('CloseDailyTasksUseCase', () => {
   it('records an accepted closure in the dedicated auto-closure audit repository', async () => {
     (mockWorkItemRepo.findCandidateTasks as any).mockResolvedValue([{
       id: 5055,
+      rev: 1,
       fields: {
         'System.Title': '3in1_PWA_MyAccount | Oct 15',
         'System.AssignedTo': 'alex.developer@example.com',
@@ -459,10 +483,17 @@ describe('CloseDailyTasksUseCase', () => {
         'Custom.PlannedStartdate': '2026-10-15T04:00:00.000Z',
       },
     }]);
-    (mockWorkItemRepo.getWorkItem as any).mockResolvedValue({
-      id: 5055,
-      fields: { 'System.State': 'Closed', 'System.AssignedTo': 'alex.developer@example.com' },
-    });
+    (mockWorkItemRepo.getWorkItem as any)
+      .mockResolvedValueOnce({
+        id: 5055,
+        rev: 1,
+        fields: { 'System.State': 'Active', 'System.AssignedTo': 'alex.developer@example.com' },
+      })
+      .mockResolvedValue({
+        id: 5055,
+        rev: 2,
+        fields: { 'System.State': 'Closed', 'System.AssignedTo': 'alex.developer@example.com' },
+      });
     const auditRepo = { record: vi.fn().mockResolvedValue(undefined) } as any;
     const configRepo = { getVersion: vi.fn().mockResolvedValue(7) } as any;
     const useCase = new CloseDailyTasksUseCase(
@@ -498,6 +529,7 @@ describe('CloseDailyTasksUseCase', () => {
     const candidateTasks = [
       {
         id: 5006,
+        rev: 1,
         fields: {
           'System.Id': 5006,
           'System.Title': '3in1_PWA_MyAccount | Oct 15',
@@ -530,6 +562,7 @@ describe('CloseDailyTasksUseCase', () => {
   it('never invents a closure time or work end time', async () => {
     (mockWorkItemRepo.findCandidateTasks as any).mockResolvedValue([{
       id: 7001,
+      rev: 1,
       fields: {
         'System.Id': 7001,
         'System.Title': '3in1_PWA_MyAccount | 15-10-2026',
@@ -548,6 +581,7 @@ describe('CloseDailyTasksUseCase', () => {
     const [, ops] = (mockWorkItemRepo.patchWorkItem as any).mock.calls[0];
     const paths = ops.map((op: any) => op.path);
     expect(paths).toEqual([
+      '/rev',
       '/fields/Microsoft.VSTS.Scheduling.RemainingWork',
       '/fields/System.History',
       '/fields/System.State',
@@ -558,6 +592,7 @@ describe('CloseDailyTasksUseCase', () => {
   it('reports audit persistence failure separately from a successful Azure closure', async () => {
     const candidateTasks = [{
       id: 5010,
+      rev: 1,
       fields: {
         'System.Id': 5010,
         'System.Title': '3in1_PWA_MyAccount | Oct 15',
@@ -590,6 +625,7 @@ describe('CloseDailyTasksUseCase', () => {
   it('does not close an undated historical record that only matches the title month/day', async () => {
     (mockWorkItemRepo.findCandidateTasks as any).mockResolvedValue([{
       id: 6013,
+      rev: 1,
       fields: {
         'System.Title': '3in1_PWA_MyAccount | Oct 15',
         'System.AssignedTo': 'alex.developer@example.com',
@@ -607,6 +643,7 @@ describe('CloseDailyTasksUseCase', () => {
   it('independently verifies the final Azure state after a successful closure', async () => {
     (mockWorkItemRepo.findCandidateTasks as any).mockResolvedValue([{
       id: 5011,
+      rev: 1,
       fields: {
         'System.Title': '3in1_PWA_MyAccount | Oct 15',
         'System.AssignedTo': 'alex.developer@example.com',
@@ -614,13 +651,20 @@ describe('CloseDailyTasksUseCase', () => {
         'Custom.PlannedStartdate': '2026-10-15T04:00:00.000Z',
       },
     }]);
-    (mockWorkItemRepo.getWorkItem as any).mockResolvedValue({
-      id: 5011,
-      fields: {
-        'System.State': 'Closed',
-        'System.AssignedTo': 'alex.developer@example.com',
-      },
-    });
+    (mockWorkItemRepo.getWorkItem as any)
+      .mockResolvedValueOnce({
+        id: 5011,
+        rev: 1,
+        fields: { 'System.State': 'Active', 'System.AssignedTo': 'alex.developer@example.com' },
+      })
+      .mockResolvedValue({
+        id: 5011,
+        rev: 2,
+        fields: {
+          'System.State': 'Closed',
+          'System.AssignedTo': 'alex.developer@example.com',
+        },
+      });
     const result = await new CloseDailyTasksUseCase(
       baseConfig, mockWorkItemRepo, datePlanning,
       mockGitHubClient as unknown as GitHubClient
@@ -633,6 +677,7 @@ describe('CloseDailyTasksUseCase', () => {
   it('preserves accepted status but warns when the Azure read-back fails', async () => {
     (mockWorkItemRepo.findCandidateTasks as any).mockResolvedValue([{
       id: 5012,
+      rev: 1,
       fields: {
         'System.Title': '3in1_PWA_MyAccount | Oct 15',
         'System.AssignedTo': 'alex.developer@example.com',
@@ -640,7 +685,13 @@ describe('CloseDailyTasksUseCase', () => {
         'Custom.PlannedStartdate': '2026-10-15T04:00:00.000Z',
       },
     }]);
-    (mockWorkItemRepo.getWorkItem as any).mockRejectedValue(new Error('read-only outage'));
+    (mockWorkItemRepo.getWorkItem as any)
+      .mockResolvedValueOnce({
+        id: 5012,
+        rev: 1,
+        fields: { 'System.State': 'Active', 'System.AssignedTo': 'alex.developer@example.com' },
+      })
+      .mockRejectedValue(new Error('read-only outage'));
     const result = await new CloseDailyTasksUseCase(
       baseConfig, mockWorkItemRepo, datePlanning,
       mockGitHubClient as unknown as GitHubClient
@@ -654,6 +705,7 @@ describe('CloseDailyTasksUseCase', () => {
   it('refuses to close a task when a different titled workday has the requested Azure start date', async () => {
     (mockWorkItemRepo.findCandidateTasks as any).mockResolvedValue([{
       id: 6012,
+      rev: 1,
       fields: {
         'System.Title': '3in1_PWA_MyAccount | Oct 16',
         'System.AssignedTo': 'alex.developer@example.com',

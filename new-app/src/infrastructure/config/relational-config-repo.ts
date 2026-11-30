@@ -155,7 +155,8 @@ export class RelationalConfigRepository implements ConfigRepository {
             canonicalId: r.canonical_id,
             role: r.role || 'Developer',
             enabled: r.enabled !== 0 && r.ci_active !== 0,
-            autoCloseEnabled: r.auto_close_enabled !== 0,
+            autoCloseEnabled: false,
+            actionConsents: { create: false, activate: false, close: false },
           };
           if (r.pod) person.pod = r.pod;
           if (r.title_prefix) person.titlePrefix = r.title_prefix;
@@ -210,7 +211,8 @@ export class RelationalConfigRepository implements ConfigRepository {
             canonicalId: r.canonical_id,
             role: r.role || 'Developer',
             enabled: r.enabled !== 0 && r.ci_active !== 0,
-            autoCloseEnabled: r.auto_close_enabled !== 0,
+            autoCloseEnabled: false,
+            actionConsents: { create: false, activate: false, close: false },
           };
           if (r.pod) person.pod = r.pod;
           if (r.title_prefix) person.titlePrefix = r.title_prefix;
@@ -260,9 +262,43 @@ export class RelationalConfigRepository implements ConfigRepository {
       });
     }
 
-    // Fall back to people cached in settings if relational table has 0 rows
-    if (people.length === 0 && settingsMap.has('people') && Array.isArray(settingsMap.get('people'))) {
-      people = settingsMap.get('people');
+    // Relational member rows predate per-action consents. Overlay the cached
+    // consent projection by stable member key so restart cannot grant or erase consent.
+    const cachedPeople = settingsMap.get('people');
+    if (Array.isArray(cachedPeople)) {
+      if (people.length === 0) {
+        people = cachedPeople.map(person => ({
+          ...person,
+          autoCreateEnabled: person.actionConsents?.create === true,
+          autoActivateEnabled: person.actionConsents?.activate === true,
+          autoCloseEnabled: person.actionConsents?.close === true,
+          actionConsents: {
+            create: person.actionConsents?.create === true,
+            activate: person.actionConsents?.activate === true,
+            close: person.actionConsents?.close === true,
+          },
+        }));
+      } else {
+        const consentByKey = new Map<string, PersonConfig>();
+        for (const cached of cachedPeople) {
+          if (cached && typeof cached.key === 'string') consentByKey.set(cached.key, cached);
+        }
+        people = people.map(person => {
+          const cached = consentByKey.get(person.key);
+          if (!cached) return person;
+          return {
+            ...person,
+            autoCreateEnabled: cached.actionConsents?.create === true,
+            autoActivateEnabled: cached.actionConsents?.activate === true,
+            autoCloseEnabled: cached.actionConsents?.close === true,
+            actionConsents: {
+              create: cached.actionConsents?.create === true,
+              activate: cached.actionConsents?.activate === true,
+              close: cached.actionConsents?.close === true,
+            },
+          };
+        });
+      }
     }
 
     // 3. Load work calendar
@@ -319,7 +355,7 @@ export class RelationalConfigRepository implements ConfigRepository {
       ...defaultConfig,
       ...overrides,
       ...envOverrides,
-      ...(process.env.GITHUB_TOKEN || process.env.GH_PAT
+      ...(process.env.NODE_ENV !== 'test' && (process.env.GITHUB_TOKEN || process.env.GH_PAT)
         ? { githubToken: process.env.GITHUB_TOKEN || process.env.GH_PAT }
         : {}),
       stopDayOfWeek,
@@ -410,7 +446,7 @@ export class RelationalConfigRepository implements ConfigRepository {
       const role = person.role || 'Developer';
       const pod = person.pod || null;
       const titlePrefix = person.titlePrefix || null;
-      const autoCloseEnabled = person.autoCloseEnabled !== false ? 1 : 0;
+      const autoCloseEnabled = person.autoCloseEnabled === true || person.actionConsents?.close === true ? 1 : 0;
       const enabled = person.enabled !== false ? 1 : 0;
       const sourceTaskId = person.sourceTaskId ? Number(person.sourceTaskId) : null;
       const githubUsername = person.githubUsername || null;
@@ -565,6 +601,7 @@ export class RelationalConfigRepository implements ConfigRepository {
       'skipWeekends', 'stopDay', 'stopDayOfWeek', 'defaultState',
       'copyEstimates', 'resetActualWork', 'maxRetries', 'initialRetryDelayMs',
       'defaultSourceTaskId', 'taskSeries', 'baseUrl',
+      'tenantLifecycleMapping', 'lifecycleMapping', 'tenantMappings',
     ] as const;
 
     for (const key of keys) {
@@ -716,6 +753,7 @@ export class RelationalConfigRepository implements ConfigRepository {
   }
 
   private loadEnvOverrides(): Partial<AppConfig> {
+    if (process.env.NODE_ENV === 'test') return {};
     const overrides: Partial<AppConfig> = {};
     const entries = fs.existsSync(this.envPath)
       ? parseDotenv(fs.readFileSync(this.envPath, 'utf-8'))
@@ -734,14 +772,14 @@ export class RelationalConfigRepository implements ConfigRepository {
 
   private getDefaultConfig(): AppConfig {
     return {
-      organization: process.env.AZURE_DEVOPS_ORG || 'BFLDevOpsOrg',
-      project: process.env.AZURE_DEVOPS_PROJECT || '3in1_Agile_Projects',
+      organization: process.env.NODE_ENV === 'test' ? 'TestOrg' : process.env.AZURE_DEVOPS_ORG || 'BFLDevOpsOrg',
+      project: process.env.NODE_ENV === 'test' ? 'TestProject' : process.env.AZURE_DEVOPS_PROJECT || '3in1_Agile_Projects',
       baseUrl: 'https://dev.azure.com',
       workItemType: '3in1 Task',
       taskSeries: '3in1_PWA_MyAccount',
       titlePrefix: '3in1_PWA_MyAccount |',
       startTime: '09:30',
-      timezone: process.env.AZURE_DEVOPS_TIMEZONE || 'Asia/Kolkata',
+      timezone: process.env.NODE_ENV === 'test' ? 'UTC' : process.env.AZURE_DEVOPS_TIMEZONE || 'Asia/Kolkata',
       skipWeekends: true,
       stopDay: 'THURSDAY',
       stopDayOfWeek: 4,

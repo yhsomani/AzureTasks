@@ -25,6 +25,8 @@ describe('Milestone 3 — Features 19 & 20: Immutable Plan Generation and Execut
   let appConfig: any;
 
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-11-25T12:00:00Z'));
     tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'workops-plan-test-'));
     sqlitePath = path.join(tempDir, 'plan-test.db');
     db = createDatabase({ sqlitePath, engine: 'sqlite' });
@@ -64,18 +66,25 @@ describe('Milestone 3 — Features 19 & 20: Immutable Plan Generation and Execut
       resetActualWork: true,
       maxRetries: 3,
       initialRetryDelayMs: 100,
+      tenantLifecycleMapping: {
+        create: { toState: 'New' },
+        activate: { fromStates: ['New'], toState: 'Active' },
+        close: { fromStates: ['Active'], toState: 'Closed' },
+      },
       people: [
         {
           key: 'dev1',
           name: 'Dev One',
           assignedTo: 'dev1@workops.test',
           enabled: true,
+          autoCreateEnabled: true,
         },
       ],
     };
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     if (db && db.engine === 'sqlite') {
       db.close();
     }
@@ -321,6 +330,50 @@ describe('Milestone 3 — Features 19 & 20: Immutable Plan Generation and Execut
     } finally {
       server.close();
     }
+  });
+
+  it('preflights every plan member before the first Azure mutation', async () => {
+    appConfig.people.push({
+      key: 'dev2',
+      name: 'Dev Two',
+      assignedTo: 'dev2@workops.test',
+      enabled: false,
+      autoCreateEnabled: true,
+    });
+    const snapshot = {
+      todayIso: '2026-11-25',
+      nextThursdayIso: '2026-11-26',
+      createdAt: new Date().toISOString(),
+      totalPlanned: 2,
+      personCount: 2,
+      items: [
+        {
+          personKey: 'dev1', personName: 'Dev One', assignedTo: 'dev1@workops.test',
+          targetIsoDate: '2026-11-25', title: 'Ready first item', sourceTaskId: 41,
+          sourceTask: { id: 41, rev: 1, fields: {}, relations: [] },
+        },
+        {
+          personKey: 'dev2', personName: 'Dev Two', assignedTo: 'dev2@workops.test',
+          targetIsoDate: '2026-11-26', title: 'Disabled later item', sourceTaskId: 42,
+          sourceTask: { id: 42, rev: 1, fields: {}, relations: [] },
+        },
+      ],
+    };
+    const tokenInfo = generatePlanToken(snapshot);
+    await planTokenRepo.saveToken({
+      tokenHash: tokenInfo.tokenHash,
+      planToken: tokenInfo.planToken,
+      expiresAt: tokenInfo.expiresAt,
+      isExecuted: false,
+      snapshotJson: JSON.stringify(snapshot),
+      operatorEmail: 'lead@workops.test',
+    });
+
+    const useCase = new ExecuteTasksUseCase(mockWorkItemRepo, journalRepo, planTokenRepo, lockManager, appConfig);
+    await expect(useCase.execute({ planToken: tokenInfo.planToken }))
+      .rejects.toThrow(/CREATE_MEMBER_DISABLED/);
+    expect(mockWorkItemRepo.createWorkItemWithReconciliation).not.toHaveBeenCalled();
+    expect(await journalRepo.getEntries()).toEqual([]);
   });
 
   it('does not fabricate success when Azure creation fails', async () => {

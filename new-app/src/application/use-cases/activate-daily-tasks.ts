@@ -25,6 +25,10 @@ import {
 } from '../../domain/index.js';
 import type { FieldPatchOperation } from '../../domain/services/task-services.js';
 import { logger } from '../../infrastructure/logging/logger.js';
+import {
+  assertLifecycleTransitionEvidence,
+  requireTenantLifecycleTransition,
+} from '../../domain/services/policy-engine.js';
 
 export interface ActivateDailyTasksInput {
   personKeys?: string[];
@@ -95,6 +99,7 @@ export class ActivateDailyTasksUseCase {
 
       // 1. Resolve eligible team members
       const activeConfig = this.configRepo ? await this.configRepo.load() : this.config;
+      const activationMapping = requireTenantLifecycleTransition(activeConfig, 'activate');
       let selectedPeople = activeConfig.people
         .filter(p => p.enabled !== false)
         .map(p => new Person(p));
@@ -109,11 +114,11 @@ export class ActivateDailyTasksUseCase {
           throw new Error('Task activation selected unknown or disabled members. Refresh the team list.');
         }
       } else {
-        const excluded = selectedPeople.filter(p => !p.autoCloseEnabled).map(p => p.name);
+        const excluded = selectedPeople.filter(p => !p.autoActivateEnabled).map(p => p.name);
         if (excluded.length > 0) {
-          logger.info(`Auto-activation: excluding ${excluded.length} member(s) with autoCloseEnabled=false: ${excluded.join(', ')}`);
+          logger.info(`Auto-activation: excluding ${excluded.length} member(s) without explicit activation consent: ${excluded.join(', ')}`);
         }
-        selectedPeople = selectedPeople.filter(p => p.autoCloseEnabled);
+        selectedPeople = selectedPeople.filter(p => p.autoActivateEnabled);
       }
 
       if (selectedPeople.length === 0) {
@@ -232,7 +237,7 @@ export class ActivateDailyTasksUseCase {
         }
 
         // 2. Check if already Active
-        if (stateLower === 'active') {
+        if (stateLower === activationMapping.toState.toLowerCase()) {
           totalAlreadyActive++;
           results.push({
             personKey: person.key,
@@ -254,8 +259,14 @@ export class ActivateDailyTasksUseCase {
           continue;
         }
 
-        // 3. Task is in New (or non-active) state and needs to transition to Active
+        // 3. Task requires a fresh, revision-bound mapped transition to Active.
         try {
+          const current = await this.workItemRepo.getWorkItem(taskId, { fresh: true });
+          if (current.id !== taskId) {
+            throw new Error(`LIFECYCLE_ASSIGNMENT_CHANGED: Fresh evidence for #${taskId} returned a different work item.`);
+          }
+          assertLifecycleTransitionEvidence(item, current, person, activationMapping, 'activate');
+
           // Resolve GitHub username
           let githubUser = person.githubUsername;
           if (!githubUser) {
@@ -307,7 +318,8 @@ export class ActivateDailyTasksUseCase {
             item.fields['Custom.ActualStartDate'] || '';
 
           const ops: FieldPatchOperation[] = [
-            { op: 'add', path: '/fields/System.State', value: 'Active' },
+            { op: 'test', path: '/rev', value: item.rev },
+            { op: 'add', path: '/fields/System.State', value: activationMapping.toState },
             {
               op: 'add',
               path: '/fields/System.History',
@@ -327,7 +339,7 @@ export class ActivateDailyTasksUseCase {
             try {
               const current = await this.workItemRepo.getWorkItem(taskId, { fresh: true });
               verified = current.id === taskId &&
-                String(current.fields['System.State'] || '').trim().toLowerCase() === 'active' &&
+                String(current.fields['System.State'] || '').trim().toLowerCase() === activationMapping.toState.toLowerCase() &&
                 matchesPerson(current.fields['System.AssignedTo'], person);
               if (!verified) auditWarning = `Azure accepted activation of #${taskId}, but final state was not confirmed Active.`;
             } catch (readbackError) {
@@ -369,7 +381,7 @@ export class ActivateDailyTasksUseCase {
             taskId,
             taskTitle,
             previousState: currentState,
-            newState: 'Active',
+            newState: activationMapping.toState,
             plannedStartDate: String(plannedStart),
             actualStartDate: String(actualStart),
             githubUsername: githubUser,

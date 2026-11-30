@@ -49,6 +49,11 @@ describe('FieldCopyService: buildFieldPatchOperations', () => {
     copyEstimates: true,
     resetActualWork: true,
     defaultState: 'New',
+    tenantLifecycleMapping: {
+      create: { toState: 'New' },
+      activate: { fromStates: ['New'], toState: 'Active' },
+      close: { fromStates: ['Active'], toState: 'Closed', setRemainingWorkToZero: true },
+    },
   });
 
   const byPath = (p: string) => ops.find(o => o.path === p);
@@ -74,8 +79,8 @@ describe('FieldCopyService: buildFieldPatchOperations', () => {
     expect(byPath('/fields/Microsoft.VSTS.Scheduling.OriginalEstimate')?.value).toBe(4);
   });
 
-  it('resets completed work to zero', () => {
-    expect(byPath('/fields/Microsoft.VSTS.Scheduling.CompletedWork')?.value).toBe(0);
+  it('does not synthesize completed work when no actual evidence exists', () => {
+    expect(byPath('/fields/Microsoft.VSTS.Scheduling.CompletedWork')).toBeUndefined();
   });
 
   it('copies area and iteration paths', () => {
@@ -146,6 +151,11 @@ describe('FieldCopyService: buildFieldPatchOperations', () => {
       copyEstimates: false,
       resetActualWork: false,
       defaultState: 'New',
+      tenantLifecycleMapping: {
+        create: { toState: 'New' },
+        activate: { fromStates: ['New'], toState: 'Active' },
+        close: { fromStates: ['Active'], toState: 'Closed' },
+      },
     });
     const startVal = opsLate.find(o => o.path === '/fields/Custom.PlannedStartdate')?.value as string;
     const endVal = opsLate.find(o => o.path === '/fields/Custom.PlannedEnddate')?.value as string;
@@ -164,6 +174,11 @@ describe('FieldCopyService: buildFieldPatchOperations', () => {
       copyEstimates: false,
       resetActualWork: false,
       defaultState: 'New',
+      tenantLifecycleMapping: {
+        create: { toState: 'New' },
+        activate: { fromStates: ['New'], toState: 'Active' },
+        close: { fromStates: ['Active'], toState: 'Closed' },
+      },
     });
     const startVal = opsCustomEnd.find(o => o.path === '/fields/Custom.PlannedStartdate')?.value as string;
     const endVal = opsCustomEnd.find(o => o.path === '/fields/Custom.PlannedEnddate')?.value as string;
@@ -187,8 +202,27 @@ describe('FieldCopyService: buildFieldPatchOperations', () => {
       copyEstimates: true,
       resetActualWork: true,
       defaultState: 'New',
+      tenantLifecycleMapping: {
+        create: { toState: 'New' },
+        activate: { fromStates: ['New'], toState: 'Active' },
+        close: { fromStates: ['Active'], toState: 'Closed' },
+      },
     });
     expect(taskOps.find(op => op.path === '/fields/Microsoft.VSTS.Scheduling.RemainingWork')).toBeUndefined();
+  });
+
+  it('blocks creation when tenant lifecycle mappings are missing', () => {
+    expect(() => svc.buildFieldPatchOperations({
+      sourceWorkItem: sourceItem,
+      newTitle: 't',
+      targetIsoDate: '2026-10-08',
+      assignedTo: 'x@b.com',
+      startTime: '09:30',
+      timezone: 'Asia/Kolkata',
+      copyEstimates: false,
+      resetActualWork: false,
+      defaultState: 'New',
+    })).toThrow('tenant lifecycle mapping');
   });
 
   it('honors copyEstimates=false and resetActualWork=false', () => {
@@ -202,6 +236,11 @@ describe('FieldCopyService: buildFieldPatchOperations', () => {
       copyEstimates: false,
       resetActualWork: false,
       defaultState: 'New',
+      tenantLifecycleMapping: {
+        create: { toState: 'New' },
+        activate: { fromStates: ['New'], toState: 'Active' },
+        close: { fromStates: ['Active'], toState: 'Closed' },
+      },
     });
     const paths = ops2.map(o => o.path);
     expect(paths).not.toContain('/fields/Microsoft.VSTS.Scheduling.OriginalEstimate');

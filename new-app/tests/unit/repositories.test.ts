@@ -223,7 +223,7 @@ describe('FileJournalRepository', () => {
 });
 
 describe('External configuration bootstrap', () => {
-  it('loads PAT from .env beside --config instead of only the process cwd', async () => {
+  it('does not load config-adjacent PAT during automated tests', async () => {
     const configPath = path.join(dir, 'people.json');
     fs.writeFileSync(configPath, JSON.stringify({ people: [], schedulerEnabled: false, schedulerAutoStart: false }));
     fs.writeFileSync(path.join(dir, '.env'), 'AZURE_DEVOPS_PAT=test-custom-config-pat\\n'.replace('\\n', '\n'));
@@ -231,7 +231,7 @@ describe('External configuration bootstrap', () => {
     try {
       delete process.env.AZURE_DEVOPS_PAT;
       await buildApp(configPath, { autoStartScheduler: false });
-      expect(process.env.AZURE_DEVOPS_PAT).toBe('test-custom-config-pat');
+      expect(process.env.AZURE_DEVOPS_PAT).toBeUndefined();
     } finally {
       if (previous === undefined) delete process.env.AZURE_DEVOPS_PAT;
       else process.env.AZURE_DEVOPS_PAT = previous;

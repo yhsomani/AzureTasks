@@ -1,3 +1,6 @@
+import { matchesPerson, type Person } from '../entities/person.js';
+import type { WorkItem } from '../entities/task.js';
+
 /**
  * Verified Auto-Closure Policy Engine
  * Enforces verifiable GitHub pull request or commit deliverables before automated task closure can proceed.
@@ -78,6 +81,92 @@ export interface PolicyEvaluationContext {
   isLeave?: boolean;
   autoCloseEnabled?: boolean;
   requirePrEvidence?: boolean;
+}
+
+export type LifecycleActionKind = 'create' | 'activate' | 'close';
+
+export interface TenantLifecycleTransition {
+  fromStates: string[];
+  toState: string;
+  requiredFields: string[];
+  setRemainingWorkToZero: boolean;
+}
+
+export interface TenantLifecycleMappingOwner {
+  tenantLifecycleMapping?: unknown;
+  lifecycleMapping?: unknown;
+  tenantMappings?: { lifecycle?: unknown; [key: string]: unknown };
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+function asStateList(value: unknown): string[] {
+  if (typeof value === 'string' && value.trim()) return [value.trim()];
+  if (!Array.isArray(value)) return [];
+  return value.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
+    .map(entry => entry.trim());
+}
+
+export function requireTenantLifecycleTransition(
+  owner: TenantLifecycleMappingOwner,
+  action: LifecycleActionKind,
+): TenantLifecycleTransition {
+  const root = asRecord(owner.tenantLifecycleMapping ?? owner.lifecycleMapping ?? owner.tenantMappings?.lifecycle);
+  const transitions = asRecord(root?.transitions);
+  const states = asRecord(root?.states);
+  const rawAction = asRecord(root?.[action] ?? transitions?.[action]);
+  const toStateValue = rawAction?.toState ?? rawAction?.state ??
+    (action === 'create' ? states?.create ?? states?.new : action === 'activate' ? states?.activate ?? states?.active : states?.close ?? states?.closed);
+  const fromValue = rawAction?.fromStates ?? rawAction?.fromState ??
+    (transitions?.[action] && !rawAction ? transitions[action] : undefined);
+  const toState = typeof toStateValue === 'string' ? toStateValue.trim() : '';
+  const fromStates = action === 'create' ? [] : asStateList(fromValue);
+  const requiredFields = asStateList(rawAction?.requiredFields);
+
+  if (!root || !toState || (action !== 'create' && fromStates.length === 0)) {
+    throw new Error(`TENANT_MAPPING_MISSING: Approved tenant lifecycle mapping for ${action} is missing.`);
+  }
+
+  return {
+    fromStates,
+    toState,
+    requiredFields,
+    setRemainingWorkToZero: action === 'close' && rawAction?.setRemainingWorkToZero === true,
+  };
+}
+
+export function assertLifecycleTransitionEvidence(
+  planned: WorkItem,
+  current: WorkItem,
+  person: Person,
+  transition: TenantLifecycleTransition,
+  action: Exclude<LifecycleActionKind, 'create'>,
+): void {
+  const plannedRevision = planned.rev;
+  if (!Number.isInteger(plannedRevision) || plannedRevision <= 0) {
+    throw new Error(`LIFECYCLE_REVISION_MISSING: Planned ${action} evidence for #${planned.id} has no valid revision.`);
+  }
+  if (!Number.isInteger(current.rev) || current.rev !== plannedRevision) {
+    throw new Error(`LIFECYCLE_REVISION_CHANGED: Task #${planned.id} changed since its ${action} preview (expected revision ${plannedRevision}, found ${current.rev ?? 'unknown'}).`);
+  }
+  const currentState = String(current.fields['System.State'] || '').trim();
+  const allowedStates = new Set(transition.fromStates.map(state => state.trim().toLowerCase()));
+  if (!allowedStates.has(currentState.toLowerCase())) {
+    throw new Error(`LIFECYCLE_TRANSITION_BLOCKED: State "${currentState || 'unknown'}" is not an approved ${action} source state.`);
+  }
+  if (!matchesPerson(current.fields['System.AssignedTo'], person)) {
+    throw new Error(`LIFECYCLE_ASSIGNMENT_CHANGED: Task #${planned.id} is not assigned to ${person.name}.`);
+  }
+  for (const field of transition.requiredFields) {
+    const value = current.fields[field];
+    if (value === undefined || value === null || value === '') {
+      throw new Error(`REQUIRED_EVIDENCE_MISSING: Azure tenant mapping requires a verified value for "${field}" before ${action}.`);
+    }
+  }
 }
 
 export interface IAutoClosurePolicyEngine {
@@ -197,7 +286,19 @@ export class VerifiedAutoClosurePolicyEngine implements IAutoClosurePolicyEngine
       };
     }
 
-    // 7. Deliverables verified -> Task is eligible for automated closure
+    // 7. Evidence is verified, but explicit member consent remains mandatory.
+    if (context.autoCloseEnabled !== true) {
+      return {
+        status: 'NEEDS_REVIEW',
+        reason: 'Explicit member closure consent is required before automated closure.',
+        taskState: currentState,
+        warningLogged: true,
+        taskClosed: false,
+        deliverables: { pullRequests: validPrs, commits: validCommits },
+      };
+    }
+
+    // 8. Deliverables and consent verified -> eligible for automated closure
     return {
       status: 'AUTO_CLOSE_ELIGIBLE',
       reason: `Verified ${validPrs.length} pull request(s) and ${validCommits.length} commit(s) for ${workDate}`,

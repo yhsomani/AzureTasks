@@ -96,11 +96,11 @@ The planned correction is gated by the documented approvals: wire the executor i
 
 ## 6. Focused validation map
 
-Run commands from `new-app/`. The command inventory and side-effect notes are in [`SCRIPT_REFERENCE.md`](./SCRIPT_REFERENCE.md).
+Run commands from `new-app/` only after classifying their side effects in the current command manifest. GAP-058–061 block default Vitest/E2E/Playwright evidence until private state is isolated. Replace the focused-test placeholder below with an explicit safe file name; do not copy an angle-bracket token into a shell.
 
 | Change area | Focused validation |
 |---|---|
-| Domain/use-case behavior | Relevant `tests/unit/` or `tests/integration/` test file(s) with `npm test -- <paths>` |
+| Domain/use-case behavior | Select an explicit fixture-safe file, e.g. `npm test -- tests/integration/immutable-plan.test.ts`, only after confirming it does not touch private/default state |
 | API route and composition | `tests/integration/api-routes.test.ts`, `tests/integration/immutable-plan.test.ts`, and composition-specific tests |
 | React hook/workspace | `tests/integration/react-workspaces.test.tsx` and relevant UI integration tests |
 | Source/test types | `npm run typecheck` and, when test types change, `npm run typecheck:tests` |

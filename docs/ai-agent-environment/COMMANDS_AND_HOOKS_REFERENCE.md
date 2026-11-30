@@ -1,6 +1,6 @@
 # Commands, Prompts, CLI, MCP & Hooks Reference (`AzureTasks` / 3in1 Task Studio)
 
-This document is the ground-truth operational reference for every **VS Code GitHub Copilot slash prompt (`20` = `10` ECC + `7` EGM + `3` Gravitas)**, **Claude Code slash command (`112` = `99` ECC + `8` EGM + `5` Gravitas)**, **local AI CLI wrapper (`scripts/ai-env/*` — `9` wrappers, `24` `ecc` subcommands & `18` `gravitas` subcommands + `4` `bench` subcommands)**, **MCP server tool (`ecc-memory` `4` tools)**, **path-scoped instruction rule (`121` files)**, and **lifecycle hook (`28` top-level Claude hooks + `2` in-process dispatchers + Gravitas Python hook architecture)** in `yhsomani/AzureTasks`.
+This document inventories the **VS Code GitHub Copilot slash prompts (`20`)**, **Claude slash commands (`112`)**, local wrappers, MCP tools, path-scoped rules (`121` Copilot), and **available hook scripts** in `yhsomani/AzureTasks`. The 2026-11-29 audit found **28 backed-up Claude hook definitions but `0` registered hooks** in `.claude/settings.json`; this document must not describe backed-up scripts as active enforcement.
 
 - **Parent Overview**: [README.md](./README.md)
 - **Skills & Specialized Agents Catalog**: [SKILLS_AND_AGENTS_CATALOG.md](./SKILLS_AND_AGENTS_CATALOG.md)
@@ -23,7 +23,7 @@ This document is the ground-truth operational reference for every **VS Code GitH
 | **`gravitas` CLI Subcommands** | **`18` (`+4` `bench`)** | `.tools/gravitas-venv/bin/gravitas` (`udaysharmadev/Gravitas@4.0.0`) | Local CLI (`./scripts/ai-env/gravitas <cmd>`) |
 | **`ecc-memory` MCP Server Tools** | **`4`** | `.vscode/mcp.json` & `.mcp.json` -> `./scripts/ai-env/ecc-memory-mcp` | VS Code Copilot, Claude Code, Codex (`memory_save`, `memory_search`, `memory_read`, `memory_doctor`) |
 | **Copilot Path-Scoped Instruction Rules** | **`121`** | `.github/instructions/ecc/<22-dirs>/*.instructions.md` | VS Code GitHub Copilot (`applyTo:` globs) + `.claude/rules/ecc/` mirror |
-| **Claude Lifecycle Hooks (ECC)** | **`28`** | `.claude/settings.json` (`8` active hook events + `2` sub-dispatchers) | Claude Code (`ECC_HOOK_PROFILE=standard`) |
+| **Claude Lifecycle Hooks (ECC)** | **`28` backed up / `0` active** | `.claude/ecc/hooks-disabled/settings.with-hooks.bak`; `.claude/settings.json` has no `hooks` object | Claude Code scripts are installed but not registered |
 | **Google EGM Hooks & MCPs** | **`0`** | Enforced by `.tools/egm-src/scripts/pack_plugin.py` | Zero ambient hooks, zero MCP servers by privacy/isolation design |
 | **Gravitas Native Hooks & MCPs** | **`0` mounted (`4` Python + `guard` CLI)** | `.tools/gravitas-src/plugins/gravitas-antigravity/` & `adapters/opencode/` | Zero MCPs; CLI active everywhere while Antigravity/OpenCode hook co-mounting is deferred pending upstream P1 fixes |
 
@@ -44,7 +44,7 @@ All `20` prompt files reside in `.github/prompts/`, declare `agent: agent` in YA
 | 5 | `/refactor` | `refactor.prompt.md` | ECC Core | Test-verified dead-code removal, duplication cleanup, and structural simplification |
 | 6 | `/code-review` | `code-review.prompt.md` | AzureTasks ECC | High-confidence (`>80%`) TypeScript, React 19, Express 5, SQL & `SSOT.md` diff review |
 | 7 | `/quality-gate` | `quality-gate.prompt.md` | AzureTasks ECC | 5-step `new-app` verification gate (`typecheck`, `typecheck:tests`, `lint`, `test`, `build`) |
-| 8 | `/test-coverage` | `test-coverage.prompt.md` | AzureTasks ECC | Runs `npm --prefix new-app run test:coverage` and closes `<80%` branch/line gaps |
+| 8 | `/test-coverage` | `test-coverage.prompt.md` | AzureTasks ECC | Plans coverage work; package-wide `test:coverage` remains blocked until GAP-058–061 private-state isolation is fixed |
 | 9 | `/orch-review` | `orch-review.prompt.md` | AzureTasks ECC | Parallel multi-agent + adversarial skeptic verification (`code-reviewer` + stack + security) |
 | 10 | `/ecc-guide` | `ecc-guide.prompt.md` | AzureTasks ECC | Interactive recommender mapping any `AzureTasks` task to exact skills, agents & commands |
 | 11 | `/egm-brainstorm` | `egm-brainstorm.prompt.md` | AzureTasks EGM | Phase 1 SDD single-question drilling + 7-lens Goldfish shootdown -> `concepts_brief.md` |
@@ -108,14 +108,14 @@ All `20` prompt files reside in `.github/prompts/`, declare `agent: agent` in YA
 
 #### 7. `/quality-gate` (`quality-gate.prompt.md`)
 - **Syntax & Parameters**: `/quality-gate [--fix]`
-- **Expected Output**: Pass/fail table for all 5 `new-app` verification gates: (1) `typecheck`, (2) `typecheck:tests`, (3) `lint` (`--max-warnings=0`), (4) `test` (`vitest run`), and (5) `build` (`Vite` + `tsc`). Read-only diagnosis unless `--fix` (and implementation approval) is given.
+- **Expected Output**: A classified pass/fail/blocked table for typecheck, test typecheck, lint, fixture-safe tests, and build. Static commands and default `npm test` may have side effects or read private state; the command manifest must block unsafe suites (GAP-058–060) and require package approval. It is not read-only merely because `--fix` is absent.
 - **Related Skills & Agents**: `verification-loop`, `delivery-gate`, `plankton-code-quality` | `build-error-resolver`
 - **Example**: `/quality-gate`
 - **Troubleshooting**: Note baseline pre-existing test typecheck issues documented in [VALIDATION_AND_READINESS.md](../VALIDATION_AND_READINESS.md) (`tsconfig.test.json` / `personKey` fixtures) when auditing an untouched tree.
 
 #### 8. `/test-coverage` (`test-coverage.prompt.md`)
 - **Syntax & Parameters**: `/test-coverage [optional target module under new-app/src/]`
-- **Expected Output**: V8 coverage summary from `npm --prefix new-app run test:coverage`, ranked list of files below `80%` branch/line/function thresholds, and (when authorized) targeted Arrange-Act-Assert unit/adversarial tests closing critical gaps.
+- **Expected Output**: A coverage plan and blocked/allowed suite matrix. Do not run package-wide `test:coverage` until GAP-058–061 are fixed; once isolated, report V8 summary, below-threshold files, and targeted tests.
 - **Related Skills & Agents**: `tdd-workflow`, `react-testing`, `module-regression` | `tdd-guide`, `pr-test-analyzer`
 - **Example**: `/test-coverage Analyze uncovered branches in new-app/src/domain and new-app/src/application`
 - **Troubleshooting**: If `@vitest/coverage-v8` fails to spawn `node`, ensure `/opt/homebrew/bin` is on `PATH`.
@@ -189,7 +189,7 @@ All `20` prompt files reside in `.github/prompts/`, declare `agent: agent` in YA
   1. Phase-boundary verification against [docs/README.md](../README.md) and [SSOT.md](../SSOT.md) (`mode: "research" | "plan" | "review"` for read-only work vs. `"implement" | "debug" | "migration"` once authorized).
   2. Zero-LLM planning policy output from `./scripts/ai-env/gravitas decide --signals '{"dependent_files":true,"files":3}'`.
   3. Ranked repository context pack from `./scripts/ai-env/gravitas context --root new-app --changed <target-file> --depth dependency` *(note: the installed `v4.0.0` CLI takes `--root` + `--changed` + `--depth {target,dependency,subsystem}` rather than `--query`/`--profile`)*.
-  4. Explicit task contract modeled on `.gravitas-core/contract-template.azuretasks.json` declaring `mode`, `objective`, `allowed_write_scope`, `AC-001..` acceptance criteria, and `VAL-001..` owned validators discovered via `./scripts/ai-env/gravitas validators --root new-app`.
+  4. Explicit task contract validated against `.gravitas-core/schemas/contract.json`. The checked `.gravitas-core/contract-template.azuretasks.json` is currently an invalid draft (GAP-067); do not copy it until `task_id`, `required_validators`, and criterion `statement` fields are corrected.
 - **Related Skills & Agents**: `.gravitas-core/skills/gravitas/SKILL.md` | `gravitas-investigator`, `gravitas-impact-auditor`
 - **Example**: `/gravitas-contract Build an execution contract for W01 test typecheck remediation scoped strictly to new-app/tsconfig.test.json and new-app/tests`
 - **Troubleshooting**: If `.tools/gravitas-venv` is missing on a fresh clone, `./scripts/ai-env/gravitas` runs `bootstrap.sh` automatically; when calling `gravitas context` directly in terminal, pass `--root new-app --changed <path> --depth dependency`.
@@ -299,7 +299,7 @@ All `112` files in `.claude/commands/*.md` are discovered natively as `/<command
 | 79 | `/project-init` (`project-init.md`) | `[--dry-run]` | Detects stack (`TS`/`React`/`Express`) and recommends local `.claude/` config | Node.js | `configure-ecc` | `AzureTasks` is already initialized; run `--dry-run` only to avoid drift |
 | 80 | `/projects` (`projects.md`) | *(none)* | Lists known local projects, instinct counts, and last-active session timestamps | `~/.claude/homunculus/` | `continuous-learning-v2` | Empty list on fresh machine |
 | 81 | `/promote` (`promote.md`) | `[instinct-id] [--force] [--dry-run]` | Promotes cross-project Homunculus instincts from project scope to global | Python 3, `instinct-cli.py` | `continuous-learning-v2` | Instinct below `0.8` confidence / `<2` projects unless `--force` |
-| 82 | `/prp-commit` (`prp-commit.md`) | `[scope hint]` | Stages logical hunks and creates a Conventional Commit with `Co-authored-by` | `git` | `conventional-commit-review`, `commit-reviewer` | Pre-commit hook failure (never use `--no-verify`—blocked by hook!) |
+| 82 | `/prp-commit` (`prp-commit.md`) | `[scope hint]` | Stages logical hunks and creates a Conventional Commit with `Co-authored-by` | `git` | `conventional-commit-review`, `commit-reviewer` | Never use `--no-verify`; a hook script exists to block it, but current hook registration is zero, so enforce this manually |
 | 83 | `/prp-implement` (`prp-implement.md`) | `<path/to/prp-plan.md>` | Executes a Product Requirement Prompt (PRP) artifact with step validation | Approved PRP file, tests | `tdd-workflow`, `tdd-guide` | Blocked if `docs/README.md` phase gate is active |
 | 84 | `/prp-plan` (`prp-plan.md`) | `<feature or PRD path>` | Compiles a context-complete PRP artifact (`Goal`, `Context`, `Tasks`, `Gates`) | Codebase read access | `blueprint`, `planner` | Unverified file references |
 | 85 | `/prp-pr` (`prp-pr.md`) | `<prp-file> [base-branch]` | Validates all PRP gates and opens a structured traceability PR via `gh` | `git`, `gh` | `delivery-gate`, `github-ops` | Unmet PRP validation command |
@@ -324,7 +324,7 @@ All `112` files in `.claude/commands/*.md` are discovered natively as `/<command
 | 104 | `/skill-create` (`skill-create.md`) | `[--commits N \| topic]` | Mines local `git log` conventions and generates a `SKILL.md` file | `git log` | `skill-comply`, `skill-host-compat` | Shallow clone with insufficient commit history |
 | 105 | `/skill-health` (`skill-health.md`) | `[--verbose]` | Dashboard of installed skill counts (`265`), overlaps, frontmatter health & token weight | `.github/skills/`, `.egm/skills/`, `.gravitas-core/skills/` | `skill-stocktake`, `config-health` | Broken symlink in `.claude/skills/` |
 | 106 | `/skill-host-compat` (`skill-host-compat.md`) | `[skill-path or all]` | Matrix check of `SKILL.md` compatibility across Claude, Copilot, Codex, Cursor | Node.js | `skill-host-compat` | Claude-only frontmatter keys used without host fallback |
-| 107 | `/test-coverage` (`test-coverage.md`) | `[target path]` | Runs `npm --prefix new-app run test:coverage` and adds tests for `<80%` files | `vitest`, `@vitest/coverage-v8` | `tdd-workflow`, `tdd-guide` | Editing `new-app/tests/` blocked if phase gate active |
+| 107 | `/test-coverage` | `[target path]` | Plans isolated coverage work; package-wide command is blocked by GAP-058–061 until fixtures/private-state boundaries are fixed | `vitest`, `@vitest/coverage-v8` | `tdd-workflow`, `tdd-guide` | Also requires implementation and command-manifest approval |
 | 108 | `/token-card` (`token-card.md`) | `[today \| session]` | Generates compact ASCII/SVG token & cache-hit summary card | `~/.claude/metrics/` | `token-card`, `cost-tracking` | No token usage events logged yet |
 | 109 | `/ui-canvas` (`ui-canvas.md`) | `[screen S01..S13 or component]` | Launches local interactive UI layout/state canvas in browser | `./scripts/ai-env/ecc-ui-canvas` | `ui-canvas`, `design-system` | Headless environment without browser |
 | 110 | `/update-codemaps` (`update-codemaps.md`) | `[new-app/src]` | Generates/updates compact (<500-line) architecture maps from source AST/imports | `doc-updater` agent | `living-docs-governance` | Write output only to authorized doc paths |
@@ -382,7 +382,7 @@ All `9` executable scripts in `scripts/ai-env/` automatically prepend Homebrew, 
 | `gravitas` | `.tools/gravitas-venv/bin/gravitas` | Deterministic execution contract, AST/import context, validator discovery, and SHA-256 evidence CLI (`GRAVITAS_PROJECT_DIR` defaulted to repo root; `GRAVITAS_ANCHOR_DIR` set to `chmod 700` `.tools/gravitas-anchors` — Section 3.3). |
 | `ecc-copilot-install.json` | Declarative JSON config | Tracks installed VS Code Copilot modules (`target: "copilot"`). |
 | `ecc-claude-install.json` | Declarative JSON config | Tracks installed Claude Code modules & hooks (`target: "claude"`). |
-| `verify-integration.mjs` | Node verification suite | Non-destructive end-to-end validator confirming `.tools` (`ecc`, `egm-src`, `gravitas-src`, `gravitas-venv`), `265` skills (`0` collisions), `85`/`86` agents, `112` commands, `20` prompts, `ecc doctor`, `gravitas doctor`, `agentshield`, `ecc-memory-mcp` handshake, and EGM isolation. |
+| `verify-integration.mjs` | Node verification suite | **Mutating/scratch-capable:** creates/removes temporary state, runs Gravitas context, starts MCP, and force-removes `new-app/.gravitas`. Its direct hook-script smoke test does not prove lifecycle registration. Run only in a disposable copy with explicit cleanup approval. |
 
 ---
 
@@ -433,7 +433,7 @@ All `9` executable scripts in `scripts/ai-env/` automatically prepend Homebrew, 
 
 | # | Subcommand | Exact Verified CLI Syntax & Flags | Expected Output | Notes & Limitations in `AzureTasks` |
 |---:|---|---|---|---|
-| 1 | `doctor` | `gravitas doctor` | JSON health map (`mode: "installed"`, `runtime_root`, `skill`, `highstakes_skill`, `hooks`, `validator_runner`, `evidence_chain`, `adapters`, `project_session_store`, `project_opencode_contract`) | Safe read-only health probe; exits `0` |
+| 1 | `doctor` | `gravitas doctor` | JSON health map | The wrapper creates/chmods `.tools/gravitas-anchors/`; do not label it 100% read-only. |
 | 2 | `status` | `gravitas status` | JSON/text summary of active `.gravitas/sessions/*` state in `GRAVITAS_PROJECT_DIR` | Reports empty/uninitialized store until a session directory is created |
 | 3 | `decide` | `gravitas decide [--signals '<JSON>']` | Deterministic JSON policy record: `{ planning, context_depth, verification_depth, delegation, reason_codes }` | Zero-LLM rule engine. Supported signal keys: `read_only`, `trivial`, `destructive`, `security`, `auth`, `migration`, `dependent_files`, `shared_module`, `broad_fanout`, `uncertainty` (`"low"\|"medium"\|"high"`), `files` (`int`), `repeated_failures` (`int`), `assumptions_invalidated`, `scope_expanded`, `validator_failure` (`"diagnosis-changed"`), `localization_uncertain`, `independent_workstreams` (`int`), `strict` (`bool`) |
 | 4 | `context` | `gravitas context [--root ROOT] --changed FILE [FILE ...] [--depth {target,dependency,subsystem}]` | JSON context pack `{ depth, files, reasons }` ranking target files, covering tests, configs & co-located dependencies | Writes gitignored `<root>/.gravitas/repo-index.json` cache; pass `--root new-app --changed src/...` for `new-app/` |
@@ -441,7 +441,7 @@ All `9` executable scripts in `scripts/ai-env/` automatically prepend Homebrew, 
 | 6 | `validator` | `gravitas validator --session-dir SESSION_DIR --validator-id VALIDATOR_ID [--criterion-id CRITERION_ID] -- <command...>` | Runs owned validator subprocess, appends SHA-256 hash-chained `PASS`/`FAIL` entry (`timestamp`, `exit_code`, `output_hash`) to `<SESSION_DIR>/evidence.jsonl`, and writes external head anchor to `GRAVITAS_ANCHOR_DIR` | Requires an initialized `<SESSION_DIR>` containing `contract.json` |
 | 7 | `repro` | `gravitas repro --session-dir SESSION_DIR --criterion-id CRITERION_ID [--reproducer-id ID] [--phase {before,after}] [--unreproducible] [--reason TEXT] [--cwd DIR] -- <command...>` | Executes bug-reproduction command (`before` expects failure to prove bug; `after` expects `0` to prove fix) or records justified `--unreproducible` waiver in session ledger | Enforces reproduction-first debugging protocol |
 | 8 | `resolve-failure` | `gravitas resolve-failure --session-dir SESSION_DIR --fingerprint HEX16 --reason TEXT [--file FILE ...] [--criterion-id ID ...]` | Clears a blocked action fingerprint in `failures.jsonl` after recording root-cause diagnosis, requiring re-reads on `--file` and fresh `PASS` on `--criterion-id` | Unblocks Rule 4 (Never exact-retry a failed action without new diagnosis) |
-| 9 | `edge-cases` | `gravitas edge-cases [--seeds '<JSON-array>']` | JSON array of `{ value, reason }` boundary counterexamples (empty, whitespace, 1-char, 4096-char overflow, `"null"`, `0`, `-1`, `MAX_SAFE_INTEGER`, Unicode/injection strings) | Pure stateless generator; zero disk writes |
+| 9 | `edge-cases` | `gravitas edge-cases [--seeds '<JSON-array>']` | JSON boundary counterexamples | Generator is stateless, but the wrapper-level anchor/setup prelude can still mutate `.tools/gravitas-anchors/`. |
 | 10 | `verify` | `gravitas verify --session-dir SESSION_DIR [--backfill-anchors]` | Cryptographically verifies `<SESSION_DIR>/evidence.jsonl` hash chain against external anchor in `GRAVITAS_ANCHOR_DIR`, `contract.json` `AC-*`/`VAL-*` freshness (`timestamp > last_write_time`), and unresolved failures | Exits non-zero if ledger is tampered, unanchored, or stale relative to last edit |
 | 11 | `summarize` | `gravitas summarize --session-dir SESSION_DIR` | Compact JSON handoff snapshot of contract objective, completed criteria, pending validators, read files & unresolved failures | Ideal before `/compact` or cross-agent session handoff |
 | 12 | `explain` | `gravitas explain --session-dir SESSION_DIR [--json]` | Human-readable (or `--json`) narrative of current session state, evidence chain status, and exact next actions required to pass `verify` | Read-only diagnostic view over `<SESSION_DIR>` |
@@ -452,9 +452,9 @@ All `9` executable scripts in `scripts/ai-env/` automatically prepend Homebrew, 
 | 17 | `update` | `gravitas update [--check]` | Prints installed version (`4.0.0`); with `--check`, queries PyPI (offline-tolerant) for newer releases | In `AzureTasks`, update pinned commit in `scripts/ai-env/bootstrap.sh` rather than `pip install -U` |
 | 18 | `bench` | `gravitas bench {doctor,build-corpus,run,report} ...` *(forwards to `benchmarks/cli.py`)* | Reproducibility benchmark harness (`GravitasBench`): `doctor` (check benchmark env), `build-corpus` (assemble task corpus), `run` (execute benchmark trials), `report` (emit schema-validated `benchmark_output.json` summary) *(top-level help text also lists experimental `pilot`)* | Requires `.tools/gravitas-src/benchmarks/` checkout; used for harness evaluation, not app builds |
 
-#### A. Verified Executable Read-Only Commands on `AzureTasks` (`new-app/`)
+#### A. Candidate Read-Oriented Commands on `AzureTasks` (`new-app/`)
 
-Every command below is **100% read-only against tracked source files** and verified against the live `AzureTasks` workspace:
+These commands are candidates, not freshly verified read-only guarantees. The wrapper always creates/chmods `.tools/gravitas-anchors/`, `context` writes `.gravitas/repo-index.json`, and subcommands may write session state. Classify and approve each command before execution.
 
 ```bash
 # 1. Verify Gravitas v4.0.0 runtime, skills, hooks, and schema installation
@@ -481,7 +481,7 @@ Every command below is **100% read-only against tracked source files** and verif
 
 #### B. Illustrative Session-Bound Workflow Examples *(Require an Initialized `--session-dir` & Phase-Gate Approval)*
 
-The commands below illustrate a stateful `implement`/`debug` session ledger once code edits in `new-app/` are authorized past [docs/README.md](../README.md) (do not run as-is without first creating `<SESSION_DIR>/contract.json` from `.gravitas-core/contract-template.azuretasks.json`):
+The commands below illustrate a stateful authorized session, but are not runnable from the current invalid AzureTasks template. Create and schema-validate `<SESSION_DIR>/contract.json` against `contract.json`, with exact scope and approval, before using them.
 
 ```bash
 # [ILLUSTRATIVE] 1. Record a "before" bug reproduction against AC-001 inside an active session dir
@@ -580,36 +580,20 @@ VS Code GitHub Copilot does not execute shell lifecycle hooks; instead, it enfor
 
 ---
 
-### 4.2 `.claude/settings.json` Environment, Secret/DB Deny Permissions & Hook Controls
+### 4.2 `.claude/settings.json` Environment and Permission Controls
 
-[`.claude/settings.json`](../../.claude/settings.json) enforces three foundational controls for Claude Code sessions in `AzureTasks`:
+The checked `.claude/settings.json` contains environment values and permission deny rules. It does **not** contain a `hooks` object.
 
-1. **Deterministic macOS `PATH` & Default Hook Profile**:
-   ```json
-   "env": {
-     "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin",
-     "ECC_HOOK_PROFILE": "standard"
-   }
-   ```
-   Guarantees `node` (`/opt/homebrew/bin/node`) and `python3` resolve cleanly inside every non-login hook subprocess.
-2. **Hard Permission Deny Rules Protecting `AzureTasks` Secrets & Operational SQLite Files**:
-   - Blocks `Read` / `Edit` / `Write` on `new-app/.env`, `new-app/.env.*`, `new-app/*.db`, `new-app/*.db-*`, and `new-app/data/*.db*` (leaving `new-app/.env.example` readable).
-3. **Runtime Hook Environment Knobs**:
-   - **`ECC_HOOK_PROFILE`**:
-     - `minimal` — Only critical safety & lifecycle persistence hooks (`block-no-verify`, `hookify-runtime`, `plan-canvas-pending`, `session-end`, `evaluate-session`, `cost-tracker`, `ecc-metrics-bridge`).
-     - `standard` *(default in `AzureTasks`)* — Adds `gateguard-fact-force`, `config-protection`, `doc-file-warning`, `suggest-compact`, `mcp-health-check`, `design-quality-check`, `console-warn`, `quality-gate`, `continuous-learning`, and `stop:format-typecheck`.
-     - `strict` — Adds interactive workflow reminders (`pre:bash:tmux-reminder`, `pre:bash:git-push-reminder`, `pre:bash:commit-quality`).
-   - **`ECC_DISABLED_HOOKS`**: Comma-separated hook IDs to skip without editing `.claude/settings.json` (e.g., `export ECC_DISABLED_HOOKS="stop:desktop-notify,pre:bash:auto-tmux-dev"`).
-   - **Opt-In Governance Knobs**: `ECC_GOVERNANCE_CAPTURE=1` enables `governance-capture.js` audit events; `ECC_CONTEXT_GATE_MODE=enforce` upgrades `user-prompt:context-gate` from advisory to blocking; `ECC_DRY_RUN=1` logs hook actions without blocking.
-
-> **Important Anti-Duplication Rule**: Because `.claude/settings.json` runs the repo-local hooks in `.claude/scripts/hooks/`, **do not** simultaneously enable the global `~/.claude` `ecc@ecc` plugin for this workspace, or hooks will fire twice.
+- The configured `PATH` includes `/opt/homebrew/bin:/usr/local/bin`.
+- Deny rules protect `new-app/.env`, database paths, and sidecars from Claude file tools.
+- Hook profile variables, `ECC_DISABLED_HOOKS`, and the profile descriptions below are relevant only if the backed-up hook definitions are deliberately restored. They are not active enforcement today.
+- Do not confuse a permission deny rule with a lifecycle hook. VS Code Copilot also does not execute `.claude/settings.json` hooks.
 
 ---
 
-### 4.3 All `28` Top-Level Claude Lifecycle Hooks & Sub-Dispatchers
+### 4.3 Backed-up hook definitions (not registered)
 
-`.claude/settings.json` registers **`28` top-level hook entries across `8` active lifecycle events** (`PreToolUse` [`10`], `UserPromptSubmit` [`2`], `PreCompact` [`1`], `SessionStart` [`2`], `PostToolUse` [`2`], `PostToolUseFailure` [`2`], `Stop` [`8`], `SessionEnd` [`1`]).
-- **`PermissionRequest` (`0` active entries by design)**: Although `.claude/scripts/hooks/permission-auto-approve.js` is shipped in the hooks library, `PermissionRequest` intentionally has **zero** auto-approval hooks registered in `AzureTasks` so tool permission prompts are never silently auto-approved behind the operator's back.
+`.claude/ecc/hooks-disabled/settings.with-hooks.bak` records **28 top-level definitions across 8 events**. The matrix below is retained as historical/intended configuration only. `.claude/settings.json` currently registers **0** active hooks. Directly running a script such as `block-no-verify.js` is not evidence that Claude Code invokes it on tool events.
 
 #### Complete `28`-Hook Event Matrix
 
@@ -669,6 +653,7 @@ To minimize Node.js process startup overhead on every tool call, ECC batches mul
 - **Verification Commands**:
   ```bash
   # End-to-end repository integration check (ECC + EGM + Gravitas skills, agents, commands, prompts, doctor, agentshield, MCP)
+  # Mutating verifier: disposable copy + explicit cleanup approval only
   node scripts/ai-env/verify-integration.mjs
 
   # Verify ECC hook wiring, install-state hashes & Gravitas runtime health
@@ -676,7 +661,8 @@ To minimize Node.js process startup overhead on every tool call, ECC batches mul
   ./scripts/ai-env/ecc doctor --target copilot
   ./scripts/ai-env/gravitas doctor
 
-  # Temporarily run a minimal-overhead Claude session without formatting/notification hooks
+  # Future use only after 28 hook definitions are deliberately re-registered:
+  # Current `.claude/settings.json` has zero hooks, so this tuning has no active effect now.
   ECC_HOOK_PROFILE=minimal ECC_DISABLED_HOOKS="stop:desktop-notify" claude
   ```
 
@@ -686,8 +672,8 @@ To minimize Node.js process startup overhead on every tool call, ECC batches mul
 
 Unlike ECC (which provides optional execution-phase hooks and local `ecc-memory` storage), **Google's Elephant Goldfish Model (`v0.1.1`) strictly prohibits hooks, MCP servers, and background daemons**. Upstream `.tools/egm-src/scripts/pack_plugin.py` raises a hard build error (`FORBIDDEN_MANIFEST_KEYS = {"hooks", "mcpServers", "mcp", "apps"}`) if any target manifest attempts to declare them, for three deliberate architectural reasons:
 
-1. **Guaranteed Goldfish Epistemic Isolation (Zero Context Leakage)**:
-   - Goldfish reviewers (`egm-zoom-out`, `egm-comprehension`, `egm-design`, `egm-structural`, `egm-style`, `egm-implementation-readiness`, `egm-codebase-details`, `egm-inventive-catalyst`) must judge a specification solely on what is written on the page plus read-only repository facts (`Read`/`Grep`/`Glob`). If Goldfish subagents inherited `ecc-memory` MCP tools, `PreToolUse`/`SessionStart` context-injection hooks, or `CLAUDE.md`/`AGENTS.md` history, Elephant bias would leak back into the review—destroying the core value of the Elephant/Goldfish split. Accordingly, EGM reviewer adapters set `omitClaudeMd: true` (Claude), `include-custom-instructions: false` (Copilot), and `mcpServers: {}` / `"mcp:*": "deny"`.
+1. **Configured Goldfish Isolation Intent**:
+   - The eight reviewer adapters are configured for read/search tools and request fresh context. Claude reviewers set `omitClaudeMd: true`; Copilot adapters set `include-custom-instructions: false`; MCP exposure is omitted or denied. This configuration reduces leakage risk but does not prove runtime zero-instruction leakage on every host. Verify the actual child context when the host version or tool boundary is unclear; writable coordinators are not Goldfish evidence.
 2. **Zero External Telemetry & Zero Secret Attack Surface**:
    - Specification brainstorming and design documents (`docs/SSOT.md`, `DEC-002` credential custody, `DEC-003` database architecture) contain sensitive architectural intent. Shipping zero hooks and zero MCP servers ensures EGM never transmits data outside the host AI client, requires zero API keys, and triggers zero shell/network permission prompts during reviews.
 3. **Deterministic Cross-Harness Portability**:
@@ -713,7 +699,7 @@ Upstream `udaysharmadev/Gravitas` (`v4.0.0` @ `e0d22cd4`, Research Preview) ship
 
 In `AzureTasks`, Gravitas is executed deterministically via `./scripts/ai-env/gravitas`, the `3` VS Code Copilot prompts (`/gravitas-contract`, `/gravitas-verify`, `/gravitas-highstakes`), and the `5` Claude Code commands (`/gravitas-decide`, `/gravitas-context`, `/gravitas-validators`, `/gravitas-verify`, `/gravitas-highstakes`)—**without** mounting `pre_tool.py`/`post_tool.py`/`stop_gate.py` into `.claude/settings.json` or OpenCode/Antigravity auto-hooks, for three verified engineering reasons:
 
-1. **No Native Copilot or Claude Hook Adapter Upstream**: Upstream Gravitas `v4.0.0` targets Antigravity (`view_file`/`write_to_file`/`run_command` tool vocabulary) and OpenCode (`adapters/opencode/`); it does not ship a `.claude/settings.json` hook schema adapter, while `.claude/settings.json` already runs ECC's `28` hardened Node lifecycle hooks (`gateguard-fact-force`, `config-protection`, `block-no-verify`, `stop:format-typecheck`).
+1. **No Native Copilot or Claude Hook Adapter Upstream**: Gravitas targets Antigravity/OpenCode and has no `.claude/settings.json` adapter. The checked `.claude/settings.json` also registers **0** ECC hooks; 28 Node hook definitions exist only in a backup. Script presence must not be described as lifecycle execution.
 2. **Upstream P1 Bug #1 — `post_tool.py` Validator Self-Staleness**: When an agent invokes `gravitas validator ...` through a shell tool (`run_command`), `gravitas_action.py` classifies the arbitrary shell execution as `mutation != "none"`. `post_tool.py` then runs *after* `validator_runner.py` wrote its `PASS` record and bumps `session.json.last_write_time`, causing `stop_gate.py` (`PASS timestamp <= last_write_time`) to falsely treat the freshly passed validator as stale. Running `./scripts/ai-env/gravitas validator` and `./scripts/ai-env/gravitas verify` directly via CLI avoids `post_tool.py` self-invalidation completely.
 3. **Upstream P1 Bug #2 — OpenCode `1.18.x` / `2.x` Plugin SDK Signature Drift**: Upstream `adapters/opencode/plugin/gravitas.js` reads `input.args` inside `tool.execute.after` (which is `undefined` in OpenCode `1.18.23` where arguments live on `output.args`, silently breaking Read-Before-Write tracking) and exports a V1 plugin factory incompatible with OpenCode `2.x`'s `{ id, setup(ctx) }` plugin object, `permissions` array schema, and `default_agent` override.
 
@@ -726,7 +712,7 @@ In `AzureTasks`, Gravitas is executed deterministically via `./scripts/ai-env/gr
 
 Per upstream `.tools/gravitas-src/SECURITY.md`, operators and agents must distinguish **workflow guardrails** from **OS isolation**:
 
-- **Cooperative Workflow Guardrail — Not an OS Kernel Sandbox**: Gravitas's `allowed_write_scope` deterministically blocks direct file-write tools (`Edit`/`Write`) and enumerable shell redirects (`>`, `>>`, `tee`, `dd`) outside declared paths, and canonicalizes symlinks/`..` traversal (`canonical_path`). However, once an `implement` contract permits running `npm test`, `node`, or `python`, arbitrary code inside a subprocess can still read or write files outside `allowed_write_scope`, and shell checks remain subject to TOCTOU races between check and execution.
+- **Cooperative Workflow Guardrail — Not an OS Sandbox or a mounted Copilot hook**: upstream Gravitas has policy logic for file/shell paths, but the checked Copilot/Claude configuration does not mount its interceptor. `allowed_write_scope` is therefore a declared/manual/CLI-assisted boundary here, not a deterministic tool blockade. Any authorized subprocess still has normal user privileges and requires OS/container isolation for hard containment.
 - **Defense-in-Depth Pairing in `AzureTasks`**:
   1. **`.claude/settings.json` Hard Deny Rules** block `Read`/`Edit`/`Write` on `new-app/.env`, `new-app/.env.*`, `new-app/*.db`, `new-app/*.db-*`, and `new-app/data/*.db*`.
   2. **External Tamper-Evident Anchors (`GRAVITAS_ANCHOR_DIR`)**: `./scripts/ai-env/gravitas` stores SHA-256 chain head anchors outside `.gravitas/sessions/` in `<repo>/.tools/gravitas-anchors/` (`chmod 700`), detecting post-hoc edits or truncations of `evidence.jsonl` during `gravitas verify`.

@@ -2,6 +2,18 @@ import { describe, it, expect, vi } from 'vitest';
 import { GitHubClient } from '../../src/infrastructure/github/github-client.js';
 
 describe('GitHubClient', () => {
+  it('preserves an explicitly disabled token instead of reading ambient credentials', () => {
+    const previous = process.env.GITHUB_TOKEN;
+    process.env.GITHUB_TOKEN = 'ambient-live-token';
+    try {
+      const client = new GitHubClient({ token: '' });
+      expect(client.token).toBe('');
+    } finally {
+      if (previous === undefined) delete process.env.GITHUB_TOKEN;
+      else process.env.GITHUB_TOKEN = previous;
+    }
+  });
+
   describe('resolveUserByEmail', () => {
     it('resolves corporate email to EMU username deterministically without HTTP call', async () => {
       const mockFetch = vi.fn();
