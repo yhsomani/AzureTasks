@@ -58,7 +58,7 @@ function requireStoredPlan(res: Response): Response {
 export interface ApiDependencies {
   createTasks: CreateTasksUseCase;
   planTasks: PlanTasksUseCase;
-  executeTasks?: ExecuteTasksUseCase;
+  executeTasks: ExecuteTasksUseCase;
   exploreTasks: ExploreTasksUseCase;
   getMemberTasks?: GetMemberTasksUseCase;
   getStatus: GetSystemStatusUseCase;
