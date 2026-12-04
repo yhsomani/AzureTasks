@@ -175,6 +175,7 @@ async function main(): Promise<void> {
       const server = new AppServer({
         createTasks: app.createTasks,
         planTasks: app.planTasks,
+        executeTasks: app.executeTasks,
         exploreTasks: app.exploreTasks,
         getMemberTasks: app.getMemberTasks,
         getStatus: app.getStatus,
